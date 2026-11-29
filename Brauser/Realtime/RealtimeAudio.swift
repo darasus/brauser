@@ -83,6 +83,12 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
 
     enum AudioError: Error { case noInput }
 
+    private var chunksSent = 0
+    var debugDescription: String {
+        let input = hasMicrophone ? engine.inputNode.outputFormat(forBus: 0).description : "none"
+        return "mic=\(hasMicrophone) echoCancelled=\(isEchoCancelled) converter=\(converter != nil) input=\(input)"
+    }
+
     // MARK: Microphone
 
     private static func tap(_ audio: RealtimeAudio) -> AVAudioNodeTapBlock {
@@ -109,6 +115,14 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
         guard error == nil, out.frameLength > 0, let samples = out.int16ChannelData?[0] else { return }
         if !isEchoCancelled, isPlayingBack { return }
         onChunk?(Data(bytes: samples, count: Int(out.frameLength) * 2))
+        #if DEBUG
+        chunksSent += 1
+        if chunksSent == 1 || chunksSent % 100 == 0 {
+            var peak: Int16 = 0
+            for i in 0..<Int(out.frameLength) { peak = max(peak, abs(samples[i] == .min ? .max : samples[i])) }
+            FileHandle.standardError.write(Data("[audio] sent \(chunksSent) chunks, last peak \(peak), frames \(out.frameLength)\n".utf8))
+        }
+        #endif
     }
 
     private func reportLevel(_ buffer: AVAudioPCMBuffer) {

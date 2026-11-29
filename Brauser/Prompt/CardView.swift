@@ -97,7 +97,7 @@ private struct APIKeyForm: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Connect OpenAI voice", systemImage: "key.fill")
                 .font(.system(size: 15, weight: .semibold))
-            Text("Paste an OpenAI API key. It's stored in your Mac's keychain and only sent to OpenAI.")
+            Text("Paste an OpenAI API key. It's stored privately on this Mac and only sent to OpenAI.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
             SecureField("sk-…", text: $key)

@@ -140,6 +140,7 @@ final class RealtimeAgent {
             if microphone, !audio.isEchoCancelled {
                 trace("echo cancellation unavailable; muting the mic while speaking")
             }
+            trace("audio started: \(audio.debugDescription)")
         } catch {
             log.error("audio start failed: \(error.localizedDescription, privacy: .public)")
             trace("audio start failed: \(error)")
@@ -277,6 +278,11 @@ final class RealtimeAgent {
             trace("\(type): \(json.prefix(1500))")
         } else if !type.hasSuffix(".delta") {
             log.debug("\(type, privacy: .public)")
+            if type.contains("transcription.completed") {
+                trace("\(type): \(event["transcript"] as? String ?? "")")
+            } else {
+                trace(type)
+            }
         }
         switch type {
         case "session.created":
