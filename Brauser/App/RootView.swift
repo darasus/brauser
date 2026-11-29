@@ -42,6 +42,7 @@ struct RootView: View {
         .frame(minWidth: 800, minHeight: 560)
         .background(WindowConfigurator())
         .onExitCommand { model.cancel() }
+        .onAppear { [model] in model.optionTap.start { [weak model] in model?.toggleLive() } }
         .onChange(of: model.browser.active.page.url) { _, _ in
             model.runner.pageChanged()
             model.browser.active.labelsShown = false

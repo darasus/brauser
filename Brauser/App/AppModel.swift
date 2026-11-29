@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -14,6 +15,7 @@ final class AppModel {
     let speaker = Speaker()
     let intent = IntentEngine()
     let bridge = PageBridge()
+    @ObservationIgnored let optionTap = OptionTap()
     @ObservationIgnored private(set) lazy var runner = CommandRunner(
         browser: browser, bridge: bridge, intent: intent, speaker: speaker
     )
@@ -83,6 +85,31 @@ final class AppModel {
 
     func beginTyping() {
         phase = .typing
+    }
+
+    func endTyping() {
+        typedText = ""
+        if phase == .typing { phase = .idle }
+    }
+
+    // MARK: Page actions
+
+    func copyLink() {
+        guard let url = browser.active.page.url else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        endTyping()
+        show("Link copied")
+    }
+
+    func openInSafari() {
+        guard let url = browser.active.page.url else { return }
+        endTyping()
+        if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
+            NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: NSWorkspace.OpenConfiguration())
+        } else {
+            NSWorkspace.shared.open(url)
+        }
     }
 
     func submitTyped() {

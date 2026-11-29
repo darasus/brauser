@@ -31,8 +31,8 @@ Pass `--args -startWindowed YES` to `open` to skip the automatic full screen.
 
 | Key | Does |
 |---|---|
-| ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
-| ⌘ L | Type a command |
+| ⌥ (tap on its own) or ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
+| Click the capsule or ⌘ L | Type; also shows Share, Copy Link, Open in Safari, New Tab, Tabs |
 | Esc | Stop it talking, or stop listening |
 | ⌘ / | What can I say? |
 
@@ -48,9 +48,9 @@ How it behaves:
 ## Layout
 
 ```
-Brauser/App          BrauserApp, RootView, AppModel (prompt state), CommandRunner
+Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, OptionTap
 Brauser/Browser      tabs (WebPage per tab), URL resolution for spoken site names
-Brauser/Prompt       GlassPrompt (capsule + mic + tab badge), CardView (summary / confirm / help)
+Brauser/Prompt       GlassPrompt (the one capsule, ⌥ key, action chips), CardView (summary / confirm / help / API key)
 Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
 Brauser/Voice        Speaker (Mac voice fallback)
 Brauser/Intent       BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
