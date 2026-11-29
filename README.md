@@ -66,4 +66,4 @@ The Xcode project is generated from `project.yml` and isn't committed.
 - Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
 - Speaking costs money per minute of audio. The session closes after 2 minutes of quiet; ⌥ Space reconnects.
 - The instant typed-phrase matcher is English; everything else, in any language, goes to the model.
-- No history, bookmarks, downloads or settings UI yet. The speech language can be overridden with the `speechLocale` user default.
+- No history, bookmarks, downloads or settings UI yet.
