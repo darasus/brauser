@@ -41,13 +41,20 @@ final class AppModel {
 
     // MARK: Live voice
 
-    /// ⌥ Space: start or end the live session.
-    func toggleLive() {
+    /// ⌥: start listening. While listening it only cuts the model off if it's talking;
+    /// people press it before each request, so it never stops the session. Esc does.
+    func pressedSpeakKey() {
         if live.isActive {
-            live.stop()
+            if live.isSpeaking { live.interrupt() }
+            if !live.hasMicrophone { startLive(microphone: true) }
         } else {
             startLive(microphone: true)
         }
+    }
+
+    /// The menu item: start or stop listening.
+    func toggleLive() {
+        live.isActive ? live.stop() : startLive(microphone: true)
     }
 
     func startLive(microphone: Bool) {

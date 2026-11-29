@@ -14,6 +14,7 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     private let lock = NSLock()
     private var queuedBuffers = 0
     private var converter: AVAudioConverter?
+    private var monoFormat: AVAudioFormat?
     private var lastLevel = Date.distantPast
     let hasMicrophone: Bool
     /// False when macOS echo cancellation couldn't start on this audio setup. Then the
@@ -34,6 +35,8 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
             return
         }
         do {
+            // `-disableEchoCancellation YES` hears the Mac's own speakers (handy for testing with `say`).
+            if UserDefaults.standard.bool(forKey: "disableEchoCancellation") { throw AudioError.noInput }
             try startEngine(voiceProcessing: true)
             isEchoCancelled = true
         } catch {
@@ -59,9 +62,12 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
             }
             let format = input.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else { throw AudioError.noInput }
-            let converter = AVAudioConverter(from: format, to: Self.wireFormat)
-            converter?.downmix = true
-            self.converter = converter
+            // With voice processing the input can report many channels (one per mic in the
+            // array); the processed voice is on the first. Convert from that channel alone.
+            guard let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate,
+                                           channels: 1, interleaved: false) else { throw AudioError.noInput }
+            monoFormat = mono
+            self.converter = AVAudioConverter(from: mono, to: Self.wireFormat)
             input.installTap(onBus: 0, bufferSize: 2048, format: format, block: Self.tap(self))
         }
         engine.prepare()
@@ -95,9 +101,19 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
         { buffer, _ in audio.capture(buffer) }
     }
 
-    private func capture(_ buffer: AVAudioPCMBuffer) {
+    /// The first channel of a microphone buffer, as mono Float32.
+    private func firstChannel(of buffer: AVAudioPCMBuffer) -> AVAudioPCMBuffer? {
+        guard let monoFormat, let source = buffer.floatChannelData?[0],
+              let mono = AVAudioPCMBuffer(pcmFormat: monoFormat, frameCapacity: buffer.frameLength),
+              let target = mono.floatChannelData?[0] else { return nil }
+        mono.frameLength = buffer.frameLength
+        target.update(from: source, count: Int(buffer.frameLength))
+        return mono
+    }
+
+    private func capture(_ input: AVAudioPCMBuffer) {
+        guard let converter, let buffer = firstChannel(of: input) else { return }
         reportLevel(buffer)
-        guard let converter else { return }
         let ratio = Self.wireFormat.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount((Double(buffer.frameLength) * ratio).rounded(.up)) + 32
         guard let out = AVAudioPCMBuffer(pcmFormat: Self.wireFormat, frameCapacity: capacity) else { return }
@@ -117,7 +133,7 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
         onChunk?(Data(bytes: samples, count: Int(out.frameLength) * 2))
         #if DEBUG
         chunksSent += 1
-        if chunksSent == 1 || chunksSent % 100 == 0 {
+        if chunksSent <= 3 || chunksSent % 25 == 0 {
             var peak: Int16 = 0
             for i in 0..<Int(out.frameLength) { peak = max(peak, abs(samples[i] == .min ? .max : samples[i])) }
             FileHandle.standardError.write(Data("[audio] sent \(chunksSent) chunks, last peak \(peak), frames \(out.frameLength)\n".utf8))

@@ -70,7 +70,7 @@ struct GlassPrompt: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .transition(.blurReplace)
             if line == .typing || line == .idle {
-                OptionKey(action: model.toggleLive)
+                OptionKey(action: model.pressedSpeakKey)
             }
         }
         .padding(.leading, 20)
@@ -131,11 +131,7 @@ struct GlassPrompt: View {
         case .listening:
             HStack(spacing: 12) {
                 LevelBars(level: live.micLevel)
-                HStack(spacing: 5) {
-                    lineText("Listening — tap", secondary: true)
-                    KeyCap()
-                    lineText("to stop", secondary: true)
-                }
+                lineText("Listening… say what you want · esc to stop", secondary: true)
             }
         }
     }

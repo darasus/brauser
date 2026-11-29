@@ -43,7 +43,7 @@ struct RootView: View {
         .background(WindowConfigurator())
         .onExitCommand { model.cancel() }
         .onAppear { [model] in
-            model.optionTap.start { [weak model] in model?.toggleLive() }
+            model.optionTap.start { [weak model] in model?.pressedSpeakKey() }
             // `-autoListen YES` starts listening at launch (handy for testing).
             if UserDefaults.standard.bool(forKey: "autoListen") { model.startLive(microphone: true) }
         }
