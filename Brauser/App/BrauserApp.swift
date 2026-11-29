@@ -1,0 +1,43 @@
+import SwiftUI
+
+@main
+struct BrauserApp: App {
+    @State private var model = AppModel()
+
+    var body: some Scene {
+        WindowGroup {
+            RootView(model: model)
+        }
+        .windowStyle(.hiddenTitleBar)
+        .windowToolbarStyle(.unified(showsTitle: false))
+        .commands {
+            CommandGroup(replacing: .newItem) {
+                Button("New Tab") { model.browser.newTab() }
+                    .keyboardShortcut("t")
+                Button("Close Tab") { model.browser.closeActiveTab() }
+                    .keyboardShortcut("w")
+            }
+            CommandMenu("Voice") {
+                Button("Listen") { model.toggleListening() }
+                    .keyboardShortcut(.space, modifiers: .option)
+                Button("Type a Command") { model.beginTyping() }
+                    .keyboardShortcut("l")
+                Button("What Can I Say?") { Task { await model.perform(.help) } }
+                    .keyboardShortcut("/")
+            }
+            CommandMenu("Go") {
+                Button("Back") { Task { await model.perform(.back) } }
+                    .keyboardShortcut("[")
+                Button("Forward") { Task { await model.perform(.forward) } }
+                    .keyboardShortcut("]")
+                Button("Reload") { Task { await model.perform(.reload) } }
+                    .keyboardShortcut("r")
+                Divider()
+                Button("Next Tab") { model.browser.nextTab() }
+                    .keyboardShortcut("}", modifiers: [.command, .shift])
+                Button("Previous Tab") { model.browser.previousTab() }
+                    .keyboardShortcut("{", modifiers: [.command, .shift])
+            }
+        }
+    }
+}
