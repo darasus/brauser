@@ -30,6 +30,7 @@ enum BrowserCommand: Equatable, Sendable {
     // Page control
     case click(String)
     case clickNumber(Int)
+    case clickElement(Int)
     case type(text: String, field: String?)
     case submit
     case find(String)

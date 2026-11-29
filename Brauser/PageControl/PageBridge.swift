@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import WebKit
 
@@ -75,6 +76,10 @@ final class PageBridge {
         PageElement(await call(page, "defaultField()"))
     }
 
+    func describe(_ id: Int, on page: WebPage) async -> PageElement? {
+        PageElement(await call(page, "describe(id)", ["id": id]))
+    }
+
     func labelInfo(_ number: Int, on page: WebPage) async -> PageElement? {
         PageElement(await call(page, "labelInfo(n)", ["n": number]))
     }
@@ -117,6 +122,23 @@ final class PageBridge {
 
     func playPause(on page: WebPage) async -> String {
         await call(page, "playPause()") as? String ?? "none"
+    }
+
+    func isSearchField(_ id: Int?, on page: WebPage) async -> Bool {
+        await call(page, "searchy(id)", ["id": id ?? 0]) as? Bool ?? false
+    }
+
+    /// The visible part of the page as a JPEG, at most `width` points wide.
+    func screenshot(of page: WebPage, width: CGFloat = 1280) async -> Data? {
+        guard let box = await call(page, "viewport()") as? [String: Any],
+              let x = (box["x"] as? NSNumber)?.doubleValue, let y = (box["y"] as? NSNumber)?.doubleValue,
+              let w = (box["w"] as? NSNumber)?.doubleValue, let h = (box["h"] as? NSNumber)?.doubleValue, w > 0, h > 0
+        else { return nil }
+        let rect = CGRect(x: x, y: y, width: w, height: h)
+        guard let data = try? await page.exported(as: .image(region: .rect(rect), snapshotWidth: min(width, w))),
+              let bitmap = NSBitmapImageRep(data: data)
+        else { return nil }
+        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
     }
 
     func text(on page: WebPage, max: Int = 8000) async -> String {

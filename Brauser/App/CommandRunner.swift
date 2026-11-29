@@ -6,6 +6,7 @@ import WebKit
 enum Card: Equatable {
     case summary(title: String, text: String)
     case confirm(String)
+    case apiKey
     case help
     case notice(String)
 }
@@ -94,6 +95,15 @@ final class CommandRunner {
                 return .say("Clicked “\(element.label.isEmpty ? target : element.label)”")
             }
 
+        case .clickElement(let id):
+            guard let element = await bridge.describe(id, on: page) else {
+                return .say("That element is gone")
+            }
+            return await guarded(element.label) { [self] in
+                _ = await bridge.click(element.id, on: page)
+                return .say("Clicked “\(element.label)”")
+            }
+
         case .clickNumber(let n):
             if !browser.active.labelsShown {
                 _ = await bridge.showLabels(on: page)
@@ -121,6 +131,9 @@ final class CommandRunner {
             return .say("Typed “\(text)”")
 
         case .submit:
+            if await bridge.isSearchField(nil, on: page) {
+                return await bridge.submit(nil, on: page) ? .none : .say("Nothing to submit")
+            }
             return Outcome(card: .confirm("Submit this form?"), confirm: { [self] in
                 await bridge.submit(nil, on: page) ? .none : .say("Nothing to submit")
             })

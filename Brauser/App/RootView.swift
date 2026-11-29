@@ -30,7 +30,10 @@ struct RootView: View {
         .onChange(of: model.browser.active.page.url) { _, _ in
             model.runner.pageChanged()
             model.browser.active.labelsShown = false
+            model.sendPageContext()
         }
+        .onChange(of: model.browser.active.page.title) { _, _ in model.sendPageContext() }
+        .onChange(of: model.browser.active.id) { _, _ in model.sendPageContext() }
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.id)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.isBlank)
     }

@@ -18,12 +18,14 @@ struct BrauserApp: App {
                     .keyboardShortcut("w")
             }
             CommandMenu("Voice") {
-                Button("Listen") { model.toggleListening() }
+                Button(model.live.isActive ? "Stop Listening" : "Listen") { model.toggleLive() }
                     .keyboardShortcut(.space, modifiers: .option)
                 Button("Type a Command") { model.beginTyping() }
                     .keyboardShortcut("l")
                 Button("What Can I Say?") { Task { await model.perform(.help) } }
                     .keyboardShortcut("/")
+                Divider()
+                Button("OpenAI API Key…") { model.card = .apiKey }
             }
             CommandMenu("Go") {
                 Button("Back") { Task { await model.perform(.back) } }

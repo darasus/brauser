@@ -43,24 +43,24 @@ struct CardView: View {
                 .buttonStyle(.glass)
 
             case .help:
-                header("Things you can say", systemImage: "sparkles")
+                header("Talk to it like a person", systemImage: "sparkles")
                 Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 8) {
-                    helpRow("Go", "“open github”, “back”, “reload”, “home”")
-                    helpRow("Search", "“search for pasta recipes”, “search youtube for lofi”")
-                    helpRow("Scroll", "“scroll down a bit”, “scroll to the top”, “scroll to reviews”")
-                    helpRow("Click", "“click sign in”, “show numbers” then “seven”")
-                    helpRow("Type", "“type hello into search”, “submit”")
-                    helpRow("Read", "“summarize this page”, “read it aloud”, “stop reading”")
-                    helpRow("Tabs", "“new tab with wikipedia”, “switch to github tab”, “close tab”")
-                    helpRow("Page", "“find pricing”, “zoom in”, “pause video”")
+                    helpRow("Go", "“open the verge”, “go back”, “search youtube for lofi”")
+                    helpRow("Do", "“click the second result”, “type my address into the search box and go”")
+                    helpRow("Ask", "“what's this page about?”, “what do you see?”, “is this cheaper than on amazon?”")
+                    helpRow("Page", "“scroll to the reviews”, “zoom in”, “pause the video”, “show numbers”")
+                    helpRow("Tabs", "“open wikipedia in a new tab”, “back to the github tab”")
                 }
-                Text("⌥ Space to talk · ⌘ L to type · Esc to cancel")
+                Text("It acts silently and only speaks when you ask it something. ⌥ Space to start or stop listening · ⌘ L to type · Esc to stop.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 HStack {
                     Spacer()
                     Button("Done") { model.dismissCard() }.buttonStyle(.glass)
                 }
+
+            case .apiKey:
+                APIKeyForm(model: model)
 
             case .notice(let text):
                 header(text, systemImage: "info.circle.fill")
@@ -84,5 +84,46 @@ struct CardView: View {
             Text(title).font(.system(size: 13, weight: .semibold))
             Text(examples).font(.system(size: 13)).foregroundStyle(.secondary)
         }
+    }
+}
+
+/// Asks once for the OpenAI API key and keeps it in the keychain.
+private struct APIKeyForm: View {
+    let model: AppModel
+    @State private var key = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Label("Connect OpenAI voice", systemImage: "key.fill")
+                .font(.system(size: 15, weight: .semibold))
+            Text("Paste an OpenAI API key. It's stored in your Mac's keychain and only sent to OpenAI.")
+                .font(.system(size: 13))
+                .foregroundStyle(.secondary)
+            SecureField("sk-…", text: $key)
+                .textFieldStyle(.plain)
+                .font(.system(size: 14, design: .monospaced))
+                .padding(.horizontal, 14)
+                .frame(height: 38)
+                .glassEffect(.regular, in: .capsule)
+                .focused($focused)
+                .onSubmit { model.saveAPIKey(key) }
+            HStack {
+                if model.hasAPIKey {
+                    Button("Remove saved key") {
+                        APIKeyStore.delete()
+                        model.live.stop()
+                        model.dismissCard()
+                    }
+                }
+                Spacer()
+                Button("Cancel") { model.dismissCard() }
+                Button("Save") { model.saveAPIKey(key) }
+                    .buttonStyle(.glassProminent)
+                    .disabled(key.trimmingCharacters(in: .whitespaces).isEmpty)
+            }
+            .buttonStyle(.glass)
+        }
+        .onAppear { focused = true }
     }
 }

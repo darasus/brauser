@@ -28,6 +28,7 @@ struct GlassPrompt: View {
             }
         }
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: model.phase)
+        .animation(.spring(response: 0.42, dampingFraction: 0.82), value: model.live.state)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: model.card)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: model.status)
         .animation(.spring(response: 0.42, dampingFraction: 0.82), value: model.browser.tabs.count)
@@ -38,56 +39,108 @@ struct GlassPrompt: View {
 
     // MARK: Pieces
 
-    private var isListening: Bool { model.phase == .listening }
+    private var live: RealtimeAgent { model.live }
 
     private var micButton: some View {
         Button {
-            model.toggleListening()
+            model.toggleLive()
         } label: {
-            Image(systemName: isListening ? "waveform" : "mic.fill")
-                .font(.system(size: 17, weight: .semibold))
-                .symbolEffect(.variableColor.iterative, isActive: isListening)
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: 48, height: 48)
-                .contentShape(.circle)
+            ZStack {
+                if live.state == .connecting {
+                    ProgressView().controlSize(.small)
+                } else {
+                    Image(systemName: live.isActive ? "waveform" : "mic.fill")
+                        .font(.system(size: 17, weight: .semibold))
+                        .symbolEffect(.variableColor.iterative, isActive: live.isUserSpeaking || live.isSpeaking)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .frame(width: 48, height: 48)
+            .contentShape(.circle)
         }
         .buttonStyle(.plain)
-        .glassEffect(isListening ? .regular.tint(.red.opacity(0.5)).interactive() : .readable.interactive(), in: .circle)
+        .glassEffect(micGlass, in: .circle)
         .glassEffectID("mic", in: glass)
-        .help("Listen (⌥ Space)")
+        .help(live.isActive ? "Stop listening (⌥ Space)" : "Listen (⌥ Space)")
+    }
+
+    private var micGlass: Glass {
+        if live.isUserSpeaking { return .regular.tint(.red.opacity(0.55)).interactive() }
+        if live.isActive { return .regular.tint(.red.opacity(0.28)).interactive() }
+        return .readable.interactive()
+    }
+
+    private enum Line: Equatable {
+        case typing, working, hearing, saying, thinking, status, listening, page, start
+    }
+
+    /// What the capsule shows, most important first.
+    private var line: Line {
+        if model.phase == .typing { return .typing }
+        if model.phase == .working { return .working }
+        if live.isUserSpeaking || (live.isThinking && !live.heard.isEmpty) { return live.isUserSpeaking ? .hearing : .thinking }
+        if live.isSpeaking || !live.saying.isEmpty { return .saying }
+        if live.isThinking { return .thinking }
+        if model.status != nil { return .status }
+        if live.isActive { return .listening }
+        return model.browser.active.isBlank ? .start : .page
     }
 
     private var capsule: some View {
         ZStack(alignment: .leading) {
-            switch model.phase {
+            switch line {
             case .typing:
-                TextField("Say or type a command", text: $model.typedText)
+                TextField("Say or type anything", text: $model.typedText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15, weight: .medium))
                     .focused($fieldFocused)
                     .onSubmit { model.submitTyped() }
                     .onExitCommand { model.cancel() }
-            case .listening:
-                HStack(spacing: 12) {
-                    LevelBars(level: model.voice.level)
-                    Text(model.voice.preparing ?? (model.voice.transcript.isEmpty ? "Listening…" : model.voice.transcript))
-                        .font(.system(size: 15, weight: .medium))
-                        .foregroundStyle(model.voice.transcript.isEmpty ? .secondary : .primary)
-                        .lineLimit(1)
-                        .truncationMode(.head)
-                        .contentTransition(.interpolate)
-                }
             case .working:
                 HStack(spacing: 10) {
                     ProgressView().controlSize(.small)
-                    Text(model.heard.map { "“\($0)”" } ?? "Working…")
-                        .font(.system(size: 15, weight: .medium))
-                        .lineLimit(1)
+                    lineText(model.heard.map { "“\($0)”" } ?? "Working…")
                 }
-            case .idle:
-                idleContent
+            case .hearing:
+                HStack(spacing: 12) {
+                    LevelBars(level: live.micLevel)
+                    lineText(live.heard.isEmpty ? "…" : live.heard, head: true)
+                }
+            case .thinking:
+                HStack(spacing: 10) {
+                    ProgressView().controlSize(.small)
+                    lineText(live.heard.isEmpty ? "Working…" : live.heard, head: true, secondary: true)
+                }
+            case .saying:
+                HStack(spacing: 10) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .symbolEffect(.variableColor.iterative, isActive: live.isSpeaking)
+                        .foregroundStyle(.secondary)
+                    lineText(live.saying, head: true)
+                }
+            case .status:
+                lineText(model.status ?? "")
+            case .listening:
+                HStack(spacing: 12) {
+                    LevelBars(level: live.micLevel)
+                    lineText(model.browser.active.isBlank ? "Listening" : model.browser.active.displayTitle, secondary: true)
+                }
+            case .start:
+                lineText(model.hasAPIKey ? "⌥ Space and say where to go" : "⌥ Space to connect voice", secondary: true)
+            case .page:
+                HStack(spacing: 8) {
+                    Text(model.browser.active.displayTitle)
+                        .font(.system(size: 14, weight: .semibold))
+                        .lineLimit(1)
+                    Text(model.browser.active.host)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .layoutPriority(-1)
+                }
             }
         }
+        .transition(.blurReplace)
         .padding(.horizontal, 20)
         .frame(width: capsuleWidth, height: 48, alignment: .leading)
         .overlay { LoadingRing(progress: model.browser.active.page.estimatedProgress, isLoading: model.browser.active.page.isLoading) }
@@ -95,39 +148,23 @@ struct GlassPrompt: View {
         .onTapGesture { if model.phase == .idle { model.beginTyping() } }
         .glassEffect(.readable.interactive(), in: .capsule)
         .glassEffectID("capsule", in: glass)
+        .animation(.smooth(duration: 0.25), value: line)
     }
 
-    @ViewBuilder
-    private var idleContent: some View {
-        if let status = model.status {
-            Text(status)
-                .font(.system(size: 15, weight: .medium))
-                .lineLimit(1)
-                .transition(.blurReplace)
-        } else if model.browser.active.isBlank {
-            Text("Say where to go — ⌥ Space")
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(.secondary)
-        } else {
-            HStack(spacing: 8) {
-                Text(model.browser.active.displayTitle)
-                    .font(.system(size: 14, weight: .semibold))
-                    .lineLimit(1)
-                Text(model.browser.active.host)
-                    .font(.system(size: 13))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .layoutPriority(-1)
-            }
-            .transition(.blurReplace)
-        }
+    private func lineText(_ text: String, head: Bool = false, secondary: Bool = false) -> some View {
+        Text(text)
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(secondary ? .secondary : .primary)
+            .lineLimit(1)
+            .truncationMode(head ? .head : .tail)
+            .contentTransition(.interpolate)
     }
 
     private var capsuleWidth: CGFloat {
-        switch model.phase {
-        case .idle: model.status == nil && !model.browser.active.isBlank ? 360 : 420
-        case .listening, .typing: 520
-        case .working: 460
+        switch line {
+        case .page: 360
+        case .start, .listening, .status: 420
+        case .typing, .hearing, .saying, .thinking, .working: 540
         }
     }
 

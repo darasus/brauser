@@ -314,6 +314,22 @@
       return 'none';
     },
 
+    viewport() {
+      return { x: scrollX, y: scrollY, w: innerWidth, h: innerHeight };
+    },
+
+    // True when the field (or focused element) is a search box, so submitting it is harmless.
+    searchy(id) {
+      const el = (id && elFor(id)) || document.activeElement;
+      if (!el || el === document.body) return false;
+      const hint = [el.type, el.name, el.id, el.placeholder, el.getAttribute?.('aria-label'), el.getAttribute?.('role')].join(' ');
+      if (/search|query|zoek|поиск|suche|recherche|buscar|^q$|\bq\b/i.test(hint)) return true;
+      const form = el.form || el.closest?.('form');
+      if (!form) return false;
+      if (form.querySelector('input[type=password], input[autocomplete*=cc-], input[name*=card i]')) return false;
+      return form.getAttribute('role') === 'search' || /search|zoek|find/i.test(form.action || '') || (form.method || 'get').toLowerCase() === 'get';
+    },
+
     text(max = 8000) {
       const main = document.querySelector('article, main, [role=main]') || document.body;
       const desc = document.querySelector('meta[name=description]')?.content || '';

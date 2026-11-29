@@ -1,8 +1,10 @@
 # Brauser
 
 A voice-first macOS browser. One full-screen page, one floating Liquid Glass prompt.
-Speak (or type) and Brauser navigates, searches, and works the page for you.
-Everything runs on the Mac: WebKit for pages, `SpeechAnalyzer` for speech, Foundation Models for understanding.
+Talk to it and it navigates, searches and works the page for you, silently. It only speaks when you ask it something.
+
+Voice runs on OpenAI's Realtime API (`gpt-realtime-2.1`) over a WebSocket: it hears you, calls browser tools, and can look at a screenshot of the page.
+Pages render in WebKit. Simple typed commands ("back", "scroll down", "open github") run locally without the model.
 
 ## Run
 
@@ -19,7 +21,9 @@ xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD 
 open build/DD/Build/Products/Debug/Brauser.app
 ```
 
-Needs macOS 26+ and Xcode 26+. Free-form commands and summaries need Apple Intelligence; without it, the built-in phrases still work and anything else becomes a web search.
+Needs macOS 26+, Xcode 26+ and an OpenAI API key. The first ⌥ Space asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
+
+Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
 
 Pass `--args -startWindowed YES` to `open` to skip the automatic full screen.
 
@@ -27,16 +31,19 @@ Pass `--args -startWindowed YES` to `open` to skip the automatic full screen.
 
 | Key | Does |
 |---|---|
-| ⌥ Space | Talk (stops by itself after a pause) |
+| ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
 | ⌘ L | Type a command |
-| Esc | Cancel |
+| Esc | Stop it talking, or stop listening |
 | ⌘ / | What can I say? |
 
-Things to say: “open github”, “search youtube for lofi”, “scroll down a bit”, “click sign in”,
-“show numbers” then “seven”, “type hello into search”, “submit”, “summarize this page”, “read it aloud”,
-“new tab with wikipedia”, “zoom in”, “pause video”.
+Talk normally: “open the verge”, “search youtube for lofi and play the first one”, “scroll to the reviews”,
+“what's this page about?”, “what do you see?”, “open wikipedia in a new tab”, “pause the video”.
 
-Clicking anything that looks like buying, sending or deleting, and every form submit, asks “yes / no” first.
+How it behaves:
+- It acts without talking. A short status ("Done", "No results") shows in the capsule.
+- It speaks only when you ask a question or ask it to explain, describe or read something, and keeps it to a sentence or two.
+- While it talks, start speaking to cut it off.
+- Clicking anything that looks like buying, sending or deleting, and submitting a form that isn't a search, asks “yes / no” first. The app checks your answer itself; the model can't confirm on your behalf.
 
 ## Layout
 
@@ -44,11 +51,12 @@ Clicking anything that looks like buying, sending or deleting, and every form su
 Brauser/App          BrauserApp, RootView, AppModel (prompt state), CommandRunner
 Brauser/Browser      tabs (WebPage per tab), URL resolution for spoken site names
 Brauser/Prompt       GlassPrompt (capsule + mic + tab badge), CardView (summary / confirm / help)
-Brauser/Voice        VoiceInput (SpeechAnalyzer + AVAudioEngine), Speaker
+Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
+Brauser/Voice        Speaker (Mac voice fallback)
 Brauser/Intent       BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
 Brauser/PageControl  PageAgent.js (runs in its own content world), PageBridge
 Brauser/StartPage    mesh-gradient start page
-BrauserTests         FastMatcher, URLResolver, fallback tests
+BrauserTests         FastMatcher, URLResolver, fallback, tool schema tests
 ```
 
 The Xcode project is generated from `project.yml` and isn't committed.
@@ -56,5 +64,6 @@ The Xcode project is generated from `project.yml` and isn't committed.
 ## Known gaps
 
 - Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
-- Voice works in any language `SpeechTranscriber` supports; the instant phrase matcher is English, other languages go through the model.
+- Speaking costs money per minute of audio. The session closes after 2 minutes of quiet; ⌥ Space reconnects.
+- The instant typed-phrase matcher is English; everything else, in any language, goes to the model.
 - No history, bookmarks, downloads or settings UI yet. The speech language can be overridden with the `speechLocale` user default.

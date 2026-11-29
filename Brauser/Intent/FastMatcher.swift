@@ -135,6 +135,21 @@ enum FastMatcher {
 
     // MARK: Helpers
 
+    /// Reads a spoken answer to a yes/no question: true, false, or nil if it's neither.
+    static func confirmation(_ raw: String) -> Bool? {
+        let s = normalize(raw)
+        if let exactAnswer = exact[s] {
+            if exactAnswer == .confirm { return true }
+            if exactAnswer == .cancel { return false }
+        }
+        let first = s.split(separator: " ").first.map(String.init) ?? ""
+        let yes: Set = ["yes", "yeah", "yep", "yup", "sure", "ok", "okay", "confirm", "да", "ja", "oui", "sí", "si", "jawel"]
+        let no: Set = ["no", "nope", "cancel", "don't", "dont", "stop", "нет", "nee", "non", "nein", "отмена"]
+        if yes.contains(first) { return true }
+        if no.contains(first) { return false }
+        return nil
+    }
+
     static func number(_ s: String) -> Int? {
         if let n = Int(s), n > 0 { return n }
         // Avoid treating "to"/"for" as numbers unless they stand alone after "number".
