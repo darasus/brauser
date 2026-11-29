@@ -9,13 +9,16 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     static let wireFormat = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24_000, channels: 1, interleaved: true)!
     private static let playFormat = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 24_000, channels: 1, interleaved: false)!
 
-    private let engine = AVAudioEngine()
+    private var engine = AVAudioEngine()
     private let player = AVAudioPlayerNode()
     private let lock = NSLock()
     private var queuedBuffers = 0
     private var converter: AVAudioConverter?
     private var lastLevel = Date.distantPast
     let hasMicrophone: Bool
+    /// False when macOS echo cancellation couldn't start on this audio setup. Then the
+    /// microphone is muted while the model talks, so it can't hear itself.
+    private(set) var isEchoCancelled = false
 
     var onChunk: (@Sendable (Data) -> Void)?
     var onLevel: (@Sendable (Float) -> Void)?
@@ -26,18 +29,36 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     }
 
     func start() throws {
-        if hasMicrophone {
-            let input = engine.inputNode
-            try input.setVoiceProcessingEnabled(true)
-            input.voiceProcessingOtherAudioDuckingConfiguration =
-                AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+        guard hasMicrophone else {
+            try startEngine(voiceProcessing: false)
+            return
         }
+        do {
+            try startEngine(voiceProcessing: true)
+            isEchoCancelled = true
+        } catch {
+            // Echo cancellation fails on some setups (e.g. different input and output devices).
+            teardown()
+            engine = AVAudioEngine()
+            try startEngine(voiceProcessing: false)
+            isEchoCancelled = false
+        }
+    }
+
+    private func startEngine(voiceProcessing: Bool) throws {
+        // Build the playback path first: voice processing initialises input and output together.
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: Self.playFormat)
 
         if hasMicrophone {
             let input = engine.inputNode
+            if voiceProcessing {
+                try input.setVoiceProcessingEnabled(true)
+                input.voiceProcessingOtherAudioDuckingConfiguration =
+                    AVAudioVoiceProcessingOtherAudioDuckingConfiguration(enableAdvancedDucking: false, duckingLevel: .min)
+            }
             let format = input.outputFormat(forBus: 0)
+            guard format.sampleRate > 0, format.channelCount > 0 else { throw AudioError.noInput }
             let converter = AVAudioConverter(from: format, to: Self.wireFormat)
             converter?.downmix = true
             self.converter = converter
@@ -49,11 +70,18 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     }
 
     func stop() {
+        teardown()
+        setQueued(0)
+    }
+
+    private func teardown() {
         if hasMicrophone { engine.inputNode.removeTap(onBus: 0) }
         player.stop()
         engine.stop()
-        setQueued(0)
+        if engine.attachedNodes.contains(player) { engine.detach(player) }
     }
+
+    enum AudioError: Error { case noInput }
 
     // MARK: Microphone
 
@@ -79,6 +107,7 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
             return buffer
         }
         guard error == nil, out.frameLength > 0, let samples = out.int16ChannelData?[0] else { return }
+        if !isEchoCancelled, isPlayingBack { return }
         onChunk?(Data(bytes: samples, count: Int(out.frameLength) * 2))
     }
 
@@ -117,6 +146,12 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
         player.stop()
         setQueued(0)
         player.play()
+    }
+
+    private var isPlayingBack: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return queuedBuffers > 0
     }
 
     private func adjustQueued(_ delta: Int) {

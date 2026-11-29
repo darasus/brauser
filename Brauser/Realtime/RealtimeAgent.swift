@@ -1,6 +1,16 @@
 import AVFoundation
 import Foundation
 import Observation
+import os
+
+private let log = Logger(subsystem: "com.darasus.brauser", category: "realtime")
+
+/// Also echoes to stdout in debug builds, for running the binary from a terminal.
+private func trace(_ text: @autoclosure () -> String) {
+    #if DEBUG
+    FileHandle.standardError.write(Data(("[realtime] " + text() + "\n").utf8))
+    #endif
+}
 
 /// What the live voice session needs from the app.
 protocol RealtimeHost: AnyObject {
@@ -83,6 +93,8 @@ final class RealtimeAgent {
 
     private func finish(_ reason: String?) {
         guard state != .off else { return }
+        log.notice("session ended: \(reason ?? "by user", privacy: .public)")
+        trace("session ended: \(reason ?? "by user")")
         audio?.stop()
         audio = nil
         idleTask?.cancel()
@@ -125,7 +137,12 @@ final class RealtimeAgent {
             try audio.start()
             self.audio = audio
             hasMicrophone = microphone
+            if microphone, !audio.isEchoCancelled {
+                trace("echo cancellation unavailable; muting the mic while speaking")
+            }
         } catch {
+            log.error("audio start failed: \(error.localizedDescription, privacy: .public)")
+            trace("audio start failed: \(error)")
             host?.liveStatus("Couldn't start the microphone")
             stop()
         }
@@ -254,6 +271,13 @@ final class RealtimeAgent {
 
     private func handle(_ event: [String: Any]) {
         guard let type = event["type"] as? String else { return }
+        if type == "error" || type == "response.done" || type.hasPrefix("session.") {
+            let json = (try? JSONSerialization.data(withJSONObject: event)).flatMap { String(data: $0, encoding: .utf8) } ?? ""
+            log.notice("\(type, privacy: .public): \(String(json.prefix(1500)), privacy: .public)")
+            trace("\(type): \(json.prefix(1500))")
+        } else if !type.hasSuffix(".delta") {
+            log.debug("\(type, privacy: .public)")
+        }
         switch type {
         case "session.created":
             socket.send(["type": "session.update", "session": sessionConfig])

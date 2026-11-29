@@ -138,8 +138,10 @@ final class AppModel {
     /// right away; everything else goes to the live model when there's a key.
     func handle(_ utterance: String) async {
         let fast = FastMatcher.parse(utterance)
+        // With the model connected, only clear-cut commands skip it. Anything that names
+        // something on the page ("find…", "click…", "type…") reads better with the model.
         let needsModel: Bool = switch fast {
-        case nil, .summarize?, .readAloud?: true
+        case nil, .summarize?, .readAloud?, .find?, .scrollTo?, .click?, .type?, .switchTab?: true
         default: false
         }
         if needsModel, hasAPIKey {
@@ -246,10 +248,16 @@ extension AppModel: RealtimeHost {
     }
 
     func liveStatus(_ text: String) {
+        #if DEBUG
+        FileHandle.standardError.write(Data("[status] \(text)\n".utf8))
+        #endif
         show(text, for: .seconds(3.5))
     }
 
     func liveEnded(_ reason: String?) {
+        #if DEBUG
+        FileHandle.standardError.write(Data("[ended] \(reason ?? "-")\n".utf8))
+        #endif
         if let reason { show(reason, for: .seconds(5)) }
     }
 
