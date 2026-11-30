@@ -11,6 +11,10 @@ struct BrauserApp: App {
         .windowStyle(.hiddenTitleBar)
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
+            CommandGroup(after: .appInfo) {
+                Button("Check for Updates…") { Updates.shared.check() }
+                    .disabled(!Updates.shared.canCheck)
+            }
             CommandGroup(replacing: .newItem) {
                 Button("New Tab") { model.newTab() }
                     .keyboardShortcut("t")
@@ -45,7 +49,10 @@ struct BrauserApp: App {
         }
 
         Settings {
-            PasswordsSettings()
+            TabView {
+                SwiftUI.Tab("Passwords", systemImage: "key.fill") { PasswordsSettings() }
+                SwiftUI.Tab("Updates", systemImage: "arrow.down.circle") { UpdatesSettings() }
+            }
         }
     }
 }

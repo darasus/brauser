@@ -67,10 +67,56 @@ Everything is in one file, `Application Support/Brauser/Passwords/vault` in the 
 
 Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `-selfTestURL https://…` (loads a page and logs the sign-in fields found, the vault and the menu) and with it `-selfTestJS "…"` (runs that on the page; it may `await`).
 
+## Updates
+
+A released copy keeps itself up to date with [Sparkle](https://sparkle-project.org). It looks at the
+newest GitHub release shortly after launch and every four hours, downloads a new version in the
+background, and installs it when you quit or when you say so. **Brauser › Check for Updates…** looks
+now. Settings › Updates has the version and two switches: check automatically, and download and
+install automatically. A copy built from source has nothing to update to and says so.
+
+## Releasing
+
+1. Change `MARKETING_VERSION` in `project.yml` and commit it as `Release X.Y.Z`.
+2. Tag the commit `vX.Y.Z` and push the tag.
+
+The release workflow (`.github/workflows/release.yml`) runs `scripts/release.sh` on a Mac runner. It
+builds the app, signs it with the Developer ID certificate, has Apple notarize it, and publishes
+three files to a GitHub Release:
+
+| File | What it is for |
+|---|---|
+| `Brauser-X.Y.Z.dmg` | What people download and install |
+| `Brauser-X.Y.Z-mac.zip` | What an installed copy downloads to update itself |
+| `appcast.xml` | The feed an installed copy reads, at `releases/latest/download/appcast.xml` |
+
+The release's notes list every commit since the release before (`scripts/release-notes.sh`), so **a
+commit's first line is a line in the release notes**. An installed copy shows the same notes when it
+offers the update.
+
+The workflow reads these repository secrets:
+
+| Secret | What it is |
+|---|---|
+| `MAC_CSC_LINK` | The Developer ID Application certificate, as a base64-encoded `.p12` |
+| `MAC_CSC_KEY_PASSWORD` | The password of that `.p12` |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | The Apple account that notarizes the app |
+| `SPARKLE_PRIVATE_KEY` | The key updates are signed with; its public half is `SPARKLE_PUBLIC_KEY` in `project.yml` |
+
+Without the signing secrets the build is signed ad hoc: it runs, but it is not notarized and cannot
+update itself. Without `SPARKLE_PRIVATE_KEY` no `appcast.xml` is published, so installed copies find
+nothing.
+
+`scripts/release.sh` runs the same way on your own Mac and writes to `release/`. With no settings it
+makes an unsigned build, which is enough to try the packaging.
+
+Do not change the bundle identifier (`com.darasus.brauser`) or lose the Sparkle key. An installed copy
+only accepts an update with the same identifier, signed with the same key.
+
 ## Layout
 
 ```
-Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, OptionTap
+Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, OptionTap, Updates (Sparkle)
 Brauser/Browser      tabs (WebPage per tab), TabsSidebar (the list of tabs), URL resolution for spoken site names
 Brauser/Prompt       GlassPrompt (the one capsule, ⌥ key, action chips), CardView (summary / confirm / help / API key)
 Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore

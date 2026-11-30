@@ -1,0 +1,32 @@
+name: CI
+
+# Every push to main, which is what a merge is, and every pull request: a
+# change is checked before it lands and again once it has.
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The app only builds on a Mac, and its tests run inside the app.
+    runs-on: macos-26
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Use the newest Xcode on the runner
+        run: |
+          XCODE="$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -n 1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - run: brew install xcodegen
+      - run: xcodegen generate
+      - name: Build and test
+        run: |
+          set -o pipefail
+          xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD \
+            build test -only-testing:BrauserTests | grep -E "error|warning: |✔|✘|Test run|BUILD|TEST"

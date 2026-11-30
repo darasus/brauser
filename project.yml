@@ -4,8 +4,18 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+packages:
+  # Updates: checks the feed on GitHub Releases, downloads and installs new versions.
+  Sparkle:
+    url: https://github.com/sparkle-project/Sparkle
+    from: "2.8.0"
 settings:
   base:
+    # The one place the version is written. A release is tagged v<this>.
+    MARKETING_VERSION: "0.1.0"
+    # The public half of the key releases are signed with (scripts/release.sh has the other
+    # half as SPARKLE_PRIVATE_KEY). Empty: the app says it can't update itself.
+    SPARKLE_PUBLIC_KEY: "OJG8pc1l1Fgs7ddOp9s2ednYJZtJ/y+5wE26hUaAHjI="
     SWIFT_VERSION: "6.0"
     SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
     SWIFT_APPROACHABLE_CONCURRENCY: YES
@@ -32,13 +42,25 @@ targets:
       path: Brauser/Info.plist
       properties:
         CFBundleDisplayName: Brauser
-        CFBundleShortVersionString: "0.1.0"
-        CFBundleVersion: "1"
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        # The same number: it is what an installed copy compares to decide whether a release is newer.
+        CFBundleVersion: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
         NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio is processed on this Mac.
         NSSpeechRecognitionUsageDescription: Brauser turns your speech into browser commands on this Mac.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+        # Updates (Sparkle). The feed is a file on the newest GitHub release.
+        SUFeedURL: https://github.com/darasus/brauser/releases/latest/download/appcast.xml
+        SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
+        # Look without asking first, every four hours, and download what is found.
+        SUEnableAutomaticChecks: true
+        SUScheduledCheckInterval: 14400
+        SUAutomaticallyUpdate: true
+        # A sandboxed app can't replace itself; Sparkle's installer service does it.
+        SUEnableInstallerLauncherService: true
+    dependencies:
+      - package: Sparkle
     entitlements:
       path: Brauser/Brauser.entitlements
       properties:
@@ -46,6 +68,10 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-only: true
+        # Lets the app talk to Sparkle's installer from inside the sandbox.
+        com.apple.security.temporary-exception.mach-lookup.global-name:
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
+          - $(PRODUCT_BUNDLE_IDENTIFIER)-spki
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser
