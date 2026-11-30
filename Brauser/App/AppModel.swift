@@ -37,6 +37,7 @@ final class AppModel {
 
     init() {
         intent.prewarm()
+        Autofill.shared.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
     }
 
     // MARK: Live voice
@@ -109,16 +110,6 @@ final class AppModel {
         show("Link copied")
     }
 
-    func openInSafari() {
-        guard let url = browser.active.page.url else { return }
-        endTyping()
-        if let safari = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.apple.Safari") {
-            NSWorkspace.shared.open([url], withApplicationAt: safari, configuration: NSWorkspace.OpenConfiguration())
-        } else {
-            NSWorkspace.shared.open(url)
-        }
-    }
-
     func submitTyped() {
         let text = typedText.trimmingCharacters(in: .whitespacesAndNewlines)
         typedText = ""
@@ -132,6 +123,7 @@ final class AppModel {
     /// Escape: stop whatever is happening, including the live session.
     func cancel() {
         speaker.stop()
+        Autofill.shared.cancel()
         if live.isSpeaking { live.interrupt() } else if live.isActive { live.stop() }
         pending = nil
         card = nil

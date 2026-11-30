@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 import WebKit
@@ -8,9 +9,35 @@ final class Tab: Identifiable {
     let id = UUID()
     let page: WebPage
     var labelsShown = false
+    /// The password manager's state for this tab.
+    let autofill = PageAutofill()
+    /// Scrolled down to read: the input shrinks out of the way.
+    var isScrolledDown = false
+    /// The page's colour at the bottom of what's showing (the fade under the input takes it).
+    var bottomColor: PageColor?
+    @ObservationIgnored private let events = PageEvents()
 
     init() {
-        page = WebPage(configuration: PageBridge.makeConfiguration())
+        page = WebPage(configuration: PageBridge.makeConfiguration(autofill: autofill, events: events))
+        autofill.tab = self
+        events.tab = self
+    }
+
+    /// Leaves room under the page for the input: the page still runs beneath it, but its end
+    /// (a site's footer) scrolls clear of it, as under Safari's toolbar.
+    ///
+    /// `WebPage` has no public way to its `WKWebView`, so this reads the stored property by
+    /// reflection. If a WebKit update renames it, pages simply end under the input again.
+    func reserveBottomSpace(_ height: CGFloat) async {
+        for _ in 0..<30 {
+            if let view = Mirror(reflecting: page).descendant("$__lazy_storage_$_backingWebView") as? WKWebView {
+                if view.obscuredContentInsets.bottom != height {
+                    view.obscuredContentInsets = NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0)
+                }
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(100))
+        }
     }
 
     var isBlank: Bool { page.url == nil || page.url?.absoluteString == "about:blank" }

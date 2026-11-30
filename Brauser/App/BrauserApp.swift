@@ -41,5 +41,9 @@ struct BrauserApp: App {
                     .keyboardShortcut("{", modifiers: [.command, .shift])
             }
         }
+
+        Settings {
+            PasswordsSettings()
+        }
     }
 }

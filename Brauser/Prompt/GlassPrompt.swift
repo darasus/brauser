@@ -7,40 +7,67 @@ struct GlassPrompt: View {
     @Bindable var model: AppModel
     @Namespace private var glass
     @FocusState private var fieldFocused: Bool
+    /// Where the visible pieces are (input, chips, card), in the prompt's own space.
+    /// A click outside all of them closes the input, even inside the prompt's box.
+    @State private var hitAreas: [String: CGRect] = [:]
 
     private let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
+    /// The widest the capsule gets.
+    private static let slotWidth: CGFloat = 560
+    /// Width of the site's name in the small pill.
+    @State private var siteWidth: CGFloat = 150
 
     var body: some View {
         GlassEffectContainer(spacing: 6) {
             VStack(spacing: 10) {
-                if let card = model.card {
+                if let choice = Autofill.shared.choice {
+                    PasskeyChoiceCard(choice: choice)
+                        .frame(maxWidth: 460)
+                        .hitArea("passkeys", in: $hitAreas)
+                        .glassEffect(.readable, in: .rect(cornerRadius: 26))
+                        .glassEffectID("card", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if let offer = Autofill.shared.offer {
+                    SaveOfferCard(offer: offer)
+                        .frame(maxWidth: 460)
+                        .hitArea("save", in: $hitAreas)
+                        .glassEffect(.readable, in: .rect(cornerRadius: 26))
+                        .glassEffectID("card", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if let card = model.card {
                     CardView(card: card, model: model)
                         .frame(maxWidth: 560)
+                        .hitArea("card", in: $hitAreas)
                         .glassEffect(.readable, in: .rect(cornerRadius: 26))
                         .glassEffectID("card", in: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
                 } else if model.phase == .typing {
                     PromptActions(model: model, glass: glass)
+                        .hitArea("actions", in: $hitAreas)
                         .transition(.blurReplace.combined(with: .scale(0.85, anchor: .bottom)))
                 }
                 capsule
+                    .hitArea("capsule", in: $hitAreas)
             }
+            .coordinateSpace(.named(PromptSpace.name))
+            // A click outside the input and its chips closes them.
+            .background(OutsideClick(isActive: model.phase == .typing, areas: Array(hitAreas.values)) {
+                model.endTyping()
+            })
         }
+        // The prompt is always light, frosted glass with dark text, also in dark mode.
+        .environment(\.colorScheme, .light)
         .animation(spring, value: model.phase)
         .animation(spring, value: model.live.state)
         .animation(spring, value: model.card)
+        .animation(spring, value: Autofill.shared.offer)
+        .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
         .onChange(of: model.phase) { _, phase in
             fieldFocused = phase == .typing
         }
-        .onChange(of: fieldFocused) { _, focused in
-            // Clicking the page ends typing. Wait a beat so a click on an action chip runs first.
-            guard !focused, model.phase == .typing else { return }
-            Task {
-                try? await Task.sleep(for: .milliseconds(200))
-                if !fieldFocused, model.phase == .typing { model.endTyping() }
-            }
-        }
+        // Clicking away is handled by `OutsideClick`, not by focus loss: a timer on focus
+        // loss could close the chips mid-click, before the button fired.
     }
 
     // MARK: Capsule
@@ -49,6 +76,11 @@ struct GlassPrompt: View {
 
     private enum Line: Equatable {
         case typing, working, hearing, saying, thinking, status, listening, connecting, idle
+    }
+
+    /// Scrolled down to read with nothing going on: a small pill with the site's name.
+    private var isCompact: Bool {
+        line == .idle && model.card == nil && model.browser.active.isScrolledDown && !model.browser.active.isBlank
     }
 
     /// What the capsule shows, most important first.
@@ -65,23 +97,51 @@ struct GlassPrompt: View {
     }
 
     private var capsule: some View {
-        HStack(spacing: 12) {
-            content
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .transition(.blurReplace)
-            if line == .typing || line == .idle {
-                OptionKey(action: model.pressedSpeakKey)
+        let compact = isCompact
+        // Both faces are always there and cross over each other: the full one eases back and
+        // softens while the site's name sharpens in the same place. Nothing is swapped in or out,
+        // and the capsule is never empty.
+        return ZStack {
+            HStack(spacing: 12) {
+                content
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .transition(.blurReplace)
+                if line == .typing || line == .idle {
+                    OptionKey(action: model.pressedSpeakKey)
+                }
             }
+            .padding(.leading, 20)
+            .padding(.trailing, 10)
+            .frame(width: capsuleWidth, height: 48)
+            .scaleEffect(compact ? 0.72 : 1)
+            .blur(radius: compact ? 4 : 0)
+            .opacity(compact ? 0 : 1)
+            .allowsHitTesting(!compact)
+            .animation(compact ? .easeOut(duration: 0.22) : .promptReshape, value: compact)
+
+            CompactSite(host: model.browser.active.host)
+                .fixedSize()
+                .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siteWidth = $0 }
+                .scaleEffect(compact ? 1 : 1.18)
+                .blur(radius: compact ? 0 : 4)
+                .opacity(compact ? 1 : 0)
+                .animation(compact ? .promptReshape : .easeOut(duration: 0.16), value: compact)
         }
-        .padding(.leading, 20)
-        .padding(.trailing, 10)
-        .frame(width: capsuleWidth, height: 48)
+        .frame(width: compact ? min(max(siteWidth + 48, 120), 320) : capsuleWidth, height: compact ? 32 : 48)
+        .clipShape(.capsule)
         .overlay { LoadingRing(progress: model.browser.active.page.estimatedProgress, isLoading: model.browser.active.page.isLoading) }
         .contentShape(.capsule)
         .onTapGesture { if model.phase == .idle { model.beginTyping() } }
         .glassEffect(capsuleGlass, in: .capsule)
         .glassEffectID("capsule", in: glass)
+        // Settles a little lower while small, like Safari's collapsed bar.
+        .offset(y: compact ? 14 : 0)
+        // A slot that never changes size. The capsule reshapes inside it, around its own centre,
+        // so nothing outside has to move: if the layout around it moved instead, that move
+        // would not be animated and the capsule would jump sideways before changing size.
+        .frame(width: Self.slotWidth, height: 48, alignment: .bottom)
         .animation(.smooth(duration: 0.25), value: line)
+        .animation(.promptReshape, value: compact)
     }
 
     @ViewBuilder
@@ -154,12 +214,26 @@ struct GlassPrompt: View {
     private var capsuleWidth: CGFloat {
         switch line {
         case .idle, .status, .connecting, .listening: 440
-        case .typing, .hearing, .saying, .thinking, .working: 560
+        case .typing, .hearing, .saying, .thinking, .working: Self.slotWidth
         }
     }
 }
 
 // MARK: - Pieces
+
+/// The shrunken capsule while reading: just where you are, like Safari on iPhone.
+private struct CompactSite: View {
+    let host: String
+
+    var body: some View {
+        Text(host.isEmpty ? "Brauser" : host)
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(.primary.opacity(0.75))
+            .lineLimit(1)
+            .truncationMode(.middle)
+            .allowsHitTesting(false)
+    }
+}
 
 /// "Type or press ⌥ to speak".
 private struct Placeholder: View {
@@ -198,6 +272,7 @@ private struct OptionKey: View {
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
+        .focusable(false)
         .background(.primary.opacity(0.08), in: .circle)
         .help("Speak (tap ⌥)")
     }
@@ -211,24 +286,18 @@ private struct PromptActions: View {
     var body: some View {
         let tab = model.browser.active
         HStack(spacing: 10) {
-            if let url = tab.page.url, !tab.isBlank {
-                ShareLink(item: url, subject: Text(tab.displayTitle)) {
-                    Label("Share", systemImage: "square.and.arrow.up")
+            if !tab.isBlank {
+                if tab.page.url != nil {
+                    Button { model.copyLink() } label: { ChipLabel(title: "Copy Link", icon: "link") }
+                        .chip(id: "copy", in: glass)
                 }
-                .chip(id: "share", in: glass)
 
-                Button("Copy Link", systemImage: "link") { model.copyLink() }
-                    .chip(id: "copy", in: glass)
-
-                Button("Open in Safari", systemImage: "safari") { model.openInSafari() }
-                    .chip(id: "safari", in: glass)
+                Button {
+                    model.browser.newTab()
+                    model.endTyping()
+                } label: { ChipLabel(title: "New Tab", icon: "plus") }
+                .chip(id: "newtab", in: glass)
             }
-
-            Button("New Tab", systemImage: "plus") {
-                model.browser.newTab()
-                model.endTyping()
-            }
-            .chip(id: "newtab", in: glass)
 
             if model.browser.tabs.count > 1 {
                 Menu {
@@ -241,34 +310,37 @@ private struct PromptActions: View {
                     Divider()
                     Button("Close Tab") { model.browser.closeActiveTab() }
                 } label: {
-                    Label("\(model.browser.tabs.count) Tabs", systemImage: "square.on.square")
+                    ChipLabel(title: "\(model.browser.tabs.count) Tabs", icon: "square.on.square")
                 }
                 .menuStyle(.button)
                 .menuIndicator(.hidden)
                 .chip(id: "tabs", in: glass)
             }
-
-            if tab.isBlank {
-                Button("What can I say?", systemImage: "sparkles") {
-                    model.endTyping()
-                    model.card = .help
-                }
-                .chip(id: "help", in: glass)
-            }
         }
     }
 }
 
-private extension View {
-    /// A small glass action pill.
-    func chip(id: String, in namespace: Namespace.ID) -> some View {
-        self
+/// A chip's title and icon, sized to the whole pill. The size sits inside the button's
+/// label so a click anywhere on the pill counts, not only on its text.
+private struct ChipLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        Label(title, systemImage: icon)
             .labelStyle(.titleAndIcon)
             .font(.system(size: 13, weight: .medium))
-            .buttonStyle(.plain)
             .padding(.horizontal, 14)
             .frame(height: 34)
             .contentShape(.capsule)
+    }
+}
+
+private extension View {
+    /// A small glass action pill around a `ChipLabel`.
+    func chip(id: String, in namespace: Namespace.ID) -> some View {
+        self
+            .buttonStyle(.plain)
             .glassEffect(.readable.interactive(), in: .capsule)
             .glassEffectID(id, in: namespace)
     }
@@ -292,6 +364,67 @@ private struct LevelBars: View {
     }
 }
 
+/// Watches clicks in its window and calls `action` for one that lands outside its
+/// own frame, after taking keyboard focus away. The click still goes on to whatever
+/// was under it. Menus, the share sheet and other windows are left alone.
+private struct OutsideClick: NSViewRepresentable {
+    var isActive: Bool
+    /// The pieces that count as inside, in the watcher's own (top-left) coordinates.
+    var areas: [CGRect]
+    var action: () -> Void
+
+    func makeNSView(context: Context) -> Watcher { Watcher() }
+
+    func updateNSView(_ view: Watcher, context: Context) {
+        view.isActive = isActive
+        view.areas = areas
+        view.action = action
+    }
+
+    final class Watcher: NSView {
+        var isActive = false
+        var areas: [CGRect] = []
+        var action: () -> Void = {}
+        private var monitor: Any?
+
+        // Top-left origin, like SwiftUI, so `areas` line up.
+        override var isFlipped: Bool { true }
+        // Invisible to clicks itself.
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            if let monitor { NSEvent.removeMonitor(monitor) }
+            monitor = nil
+            guard window != nil else { return }
+            monitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]) { [weak self] event in
+                MainActor.assumeIsolated { self?.check(event) }
+                return event
+            }
+        }
+
+        private func check(_ event: NSEvent) {
+            guard isActive, let window, event.window === window else { return }
+            let point = convert(event.locationInWindow, from: nil)
+            guard !areas.contains(where: { $0.contains(point) }) else { return }
+            window.makeFirstResponder(nil)
+            action()
+        }
+    }
+}
+
+private enum PromptSpace {
+    static let name = "prompt"
+}
+
+private extension View {
+    /// Records this view's frame in the prompt's space under `id`, while it's on screen.
+    func hitArea(_ id: String, in areas: Binding<[String: CGRect]>) -> some View {
+        onGeometryChange(for: CGRect.self) { $0.frame(in: .named(PromptSpace.name)) } action: { areas.wrappedValue[id] = $0 }
+            .onDisappear { areas.wrappedValue[id] = nil }
+    }
+}
+
 /// Page loading progress, drawn as light running along the capsule's edge.
 private struct LoadingRing: View {
     let progress: Double
@@ -301,7 +434,7 @@ private struct LoadingRing: View {
         Capsule()
             .trim(from: 0, to: isLoading ? max(0.04, progress) : 0)
             .stroke(
-                LinearGradient(colors: [.white.opacity(0.1), .white.opacity(0.9), .cyan.opacity(0.8)],
+                LinearGradient(colors: [.blue.opacity(0.15), .blue.opacity(0.8), .cyan],
                                startPoint: .leading, endPoint: .trailing),
                 style: StrokeStyle(lineWidth: 2, lineCap: .round)
             )
@@ -312,10 +445,16 @@ private struct LoadingRing: View {
     }
 }
 
+extension Animation {
+    /// The capsule changing between the full input and the small pill: one soft spring for
+    /// its size, place and the fade under it, with a slight overshoot.
+    static let promptReshape = Animation.spring(duration: 0.5, bounce: 0.18)
+}
+
 extension Glass {
-    /// Regular glass with a light wash of the window color, so text on it stays
-    /// readable over busy pages in both light and dark appearance.
+    /// Light, frosted glass: a strong white wash over the blur, so it reads as frosted
+    /// rather than clear and dark text stays readable over busy or dark pages.
     static var readable: Glass {
-        .regular.tint(Color(nsColor: .windowBackgroundColor).opacity(0.55))
+        .regular.tint(.white.opacity(0.6))
     }
 }

@@ -25,16 +25,20 @@ Needs macOS 26+, Xcode 26+ and an OpenAI API key. The first ⌥ Space asks for t
 
 Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
 
-Pass `--args -startWindowed YES` to `open` to skip the automatic full screen.
+Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) to go full screen; `--args -startFullScreen YES` opens it that way.
 
 ## Use
 
 | Key | Does |
 |---|---|
 | ⌥ (tap on its own) or ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
-| Click the capsule or ⌘ L | Type; also shows Share, Copy Link, Open in Safari, New Tab, Tabs |
+| Click the capsule or ⌘ L | Type; also shows Copy Link, New Tab, Tabs |
 | Esc | Stop it talking, or stop listening |
 | ⌘ / | What can I say? |
+
+While you read, the page blurs and fades into its own colour under the input, as in Safari on iPhone: a small page script reads the colour at the bottom of what's showing, so a dark footer gets a dark fade.
+Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top or bottom, or opening a page brings it back. Click the pill to type.
+The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`, reached through `WebPage`'s stored web view by reflection (`Tab.reserveBottomSpace`); if a WebKit update renames that property, pages end under the input again and nothing else breaks.
 
 Talk normally: “open the verge”, “search youtube for lofi and play the first one”, “scroll to the reviews”,
 “what's this page about?”, “what do you see?”, “open wikipedia in a new tab”, “pause the video”.
@@ -44,6 +48,20 @@ How it behaves:
 - It speaks only when you ask a question or ask it to explain, describe or read something, and keeps it to a sentence or two.
 - While it talks, start speaking to cut it off.
 - Clicking anything that looks like buying, sending or deleting, and submitting a form that isn't a search, asks “yes / no” first. The app checks your answer itself; the model can't confirm on your behalf.
+
+## Passwords and passkeys
+
+Brauser has its own password manager; it doesn't run browser extensions.
+
+- **Filling.** Click a sign-in field and the saved logins for that site show in a small menu under it (arrow keys and Return work too). Picking one asks for Touch ID (or the Mac's password), then fills the account and password. One check covers the next five minutes; sleep or a locked screen ends it. Logins saved on `accounts.example.com` are offered across `example.com`.
+- **Saving.** After you sign in, a card above the prompt asks **Save** / **Not Now** / **Never for This Site**, or **Update** when the password changed. Two-step sign-ins (account first, password on the next page) are put together.
+- **New passwords.** On sign-up and change-password fields the menu offers **Use Strong Password** (Safari-style, `abcdef-ghijk2-mnopQr`).
+- **Passkeys.** Brauser is the passkey authenticator itself: `Passkeys.js` answers `navigator.credentials.create/get` and Brauser makes and uses ES256 keys after Touch ID. Brauser builds the signed client data from the page's real origin (from WebKit, not the page), and only for an RP ID that belongs to that page. Sites that offer passkeys in the sign-in field (`mediation: "conditional"`) get them in the same menu as passwords; a "Sign in with a passkey" button asks directly, with a card when there's more than one account. Passkeys are kept on this Mac only (no sync, so sites see them as not backed up) and use "none" attestation.
+- **Settings › Passwords** (⌘ ,) lists everything, shows or copies a password after Touch ID (the clipboard clears after a minute), deletes, and imports CSV exports from Chrome, Safari / Passwords, 1Password, Bitwarden, Firefox and Edge.
+
+Everything is in one file, `Application Support/Brauser/Passwords/vault` in the app's container, sealed with AES-GCM. Its key comes from a Secure Enclave key (in `vault-key`) and only this Mac's Secure Enclave can use it, so the two files are useless anywhere else. The page script (`Autofill.js`) runs in Brauser's own content world, so pages can't see or call it; it and passkeys work in the top frame only.
+
+Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `-selfTestURL https://…` (loads a page and logs the sign-in fields found, the vault and the menu) and with it `-selfTestJS "…"` (runs that on the page; it may `await`).
 
 ## Layout
 
@@ -56,7 +74,8 @@ Brauser/Voice        Speaker (Mac voice fallback)
 Brauser/Intent       BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
 Brauser/PageControl  PageAgent.js (runs in its own content world), PageBridge
 Brauser/StartPage    mesh-gradient start page
-BrauserTests         FastMatcher, URLResolver, fallback, tool schema tests
+Brauser/Passwords    PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
+BrauserTests         FastMatcher, URLResolver, fallback, tool schema, vault, site matching, WebAuthn tests
 ```
 
 The Xcode project is generated from `project.yml` and isn't committed.
@@ -66,4 +85,5 @@ The Xcode project is generated from `project.yml` and isn't committed.
 - Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
 - Speaking costs money per minute of audio. The session closes after 2 minutes of quiet; ⌥ Space reconnects.
 - The instant typed-phrase matcher is English; everything else, in any language, goes to the model.
-- No history, bookmarks, downloads or settings UI yet.
+- No history, bookmarks or downloads yet. Settings has only Passwords.
+- Passwords can't be edited or added by hand in Settings yet, only saved while signing in or imported. Sign-in forms inside frames aren't filled.

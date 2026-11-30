@@ -8,6 +8,8 @@ struct RootView: View {
     /// Width of the frame around the page.
     static let inset: CGFloat = 8
     static let cornerRadius: CGFloat = 12
+    /// Room kept free under the end of a page, so a site's footer clears the input.
+    static let bottomSpace: CGFloat = 84
 
     var body: some View {
         ZStack(alignment: .bottom) {
@@ -22,6 +24,9 @@ struct RootView: View {
                     WebView(tab.page)
                         .webViewBackForwardNavigationGestures(.enabled)
                         .webViewMagnificationGestures(.enabled)
+                        // The page blurs and fades into its own colour under the input, as in Safari on iPhone.
+                        .overlay(alignment: .bottom) { BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor) }
+                        .task(id: tab.id) { await tab.reserveBottomSpace(Self.bottomSpace) }
                 }
             }
             .id(tab.id)
@@ -33,6 +38,8 @@ struct RootView: View {
                     .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
+            // Saved passwords and passkeys under the sign-in field that has focus.
+            .overlay(alignment: .topLeading) { AutofillMenuView(tabID: tab.id) }
             .padding(Self.inset)
             .ignoresSafeArea()
 
@@ -46,16 +53,79 @@ struct RootView: View {
             model.optionTap.start { [weak model] in model?.pressedSpeakKey() }
             // `-autoListen YES` starts listening at launch (handy for testing).
             if UserDefaults.standard.bool(forKey: "autoListen") { model.startLive(microphone: true) }
+            #if DEBUG
+            // `-selfTestURL https://…` loads a page and logs what the password manager sees on it.
+            if let url = UserDefaults.standard.string(forKey: "selfTestURL").flatMap(URL.init(string:)) {
+                Task { await Self.selfTest(url, model: model) }
+            }
+            #endif
         }
         .onChange(of: model.browser.active.page.url) { _, _ in
             model.runner.pageChanged()
             model.browser.active.labelsShown = false
+            model.browser.active.isScrolledDown = false
             model.sendPageContext()
+            Autofill.shared.tabChanged()
         }
         .onChange(of: model.browser.active.page.title) { _, _ in model.sendPageContext() }
-        .onChange(of: model.browser.active.id) { _, _ in model.sendPageContext() }
+        .onChange(of: model.browser.active.id) { _, _ in
+            model.sendPageContext()
+            Autofill.shared.tabChanged()
+        }
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.id)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.isBlank)
+    }
+}
+
+#if DEBUG
+extension RootView {
+    static func selfTest(_ url: URL, model: AppModel) async {
+        try? await Task.sleep(for: .seconds(2))
+        model.browser.load(url)
+        try? await Task.sleep(for: .seconds(5))
+        let page = model.browser.active.page
+        let fields = try? await page.callJavaScript(
+            "return JSON.stringify(window.__brauserPasswords ? window.__brauserPasswords.probe() : 'no autofill script')",
+            contentWorld: PageBridge.world
+        )
+        NSLog("Brauser self-test \(url.absoluteString): fields \(String(describing: fields))")
+        // `-selfTestJS "…"`: runs this (it may `await`) on the page, in the page's world, and logs what it returns.
+        if let script = UserDefaults.standard.string(forKey: "selfTestJS") {
+            let value: Any?
+            do { value = try await page.callJavaScript(script) } catch { value = "error: \(error)" }
+            NSLog("Brauser self-test JS: \(String(describing: value))")
+        }
+        try? await Task.sleep(for: .seconds(2))
+        let vault = PasswordVault.shared
+        NSLog("Brauser self-test vault: \(vault.logins.count) logins, \(vault.passkeys.count) passkeys, problem \(vault.problem ?? "none"), menu \(Autofill.shared.menu.map { "\($0.kind) \($0.items.count) items at \($0.field)" } ?? "none"), offer \(String(describing: Autofill.shared.offer))")
+    }
+}
+#endif
+
+/// A soft edge at the bottom of the page: the page blurs and fades out under the input.
+/// The blur grows in towards the bottom, like iOS's scroll edge effect.
+private struct BottomFade: View {
+    var compact: Bool
+    /// The page's own colour down there, so the fade belongs to the page.
+    var color: PageColor?
+
+    var body: some View {
+        let tint = color.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? .white
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.6), location: 0.5),
+                                             .init(color: .black, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: tint.opacity(0), location: 0), .init(color: tint.opacity(0.5), location: 0.5),
+                                   .init(color: tint.opacity(0.9), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .environment(\.colorScheme, color?.isDark == true ? .dark : .light)
+        .frame(height: compact ? 92 : 136)
+        .allowsHitTesting(false)
+        .animation(.promptReshape, value: compact)
+        .animation(.easeInOut(duration: 0.35), value: color)
     }
 }
 
@@ -90,7 +160,7 @@ private struct WindowFrame: View {
     }
 }
 
-/// Makes the window edge-to-edge, hides the traffic lights, and opens it in full screen.
+/// Makes the window edge-to-edge and hides the traffic lights.
 private struct WindowConfigurator: NSViewRepresentable {
     func makeNSView(context: Context) -> NSView { ConfiguringView() }
     func updateNSView(_ nsView: NSView, context: Context) {}
@@ -118,7 +188,9 @@ private struct WindowConfigurator: NSViewRepresentable {
                 })
             }
 
-            if !UserDefaults.standard.bool(forKey: "startWindowed"), !window.styleMask.contains(.fullScreen) {
+            // Opens as a normal window; ⌃⌘F (or the green-button menu) still goes full screen.
+            // `-startFullScreen YES` opens it in full screen.
+            if UserDefaults.standard.bool(forKey: "startFullScreen"), !window.styleMask.contains(.fullScreen) {
                 DispatchQueue.main.async { window.toggleFullScreen(nil) }
             }
         }
