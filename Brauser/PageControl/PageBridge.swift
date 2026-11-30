@@ -74,7 +74,8 @@ final class PageBridge {
             const before = last.has(el) ? last.get(el) : (el === root ? 0 : y);
             last.set(el, y);
             if (y <= 8) { travel = 0; send('top'); return; }
-            if (y + el.clientHeight >= el.scrollHeight - 4) { travel = 0; send('bottom'); return; }
+            // The end of the page counts as reading on: the input stays small until you scroll back up.
+            if (y + el.clientHeight >= el.scrollHeight - 4) { travel = 0; send('down'); return; }
             const step = y - before;
             if (step === 0) return;
             if (Math.sign(step) !== Math.sign(travel)) travel = 0;
@@ -103,6 +104,14 @@ final class PageBridge {
             sent = key;
             handler.postMessage({ type: 'color', r: rgb[0] / 255, g: rgb[1] / 255, b: rgb[2] / 255 });
           };
+          // The site's icon, for the list of tabs. A bitmap one if there is one.
+          const icon = () => {
+            const links = Array.from(document.querySelectorAll('link[rel~="icon"], link[rel="apple-touch-icon"]'));
+            const bitmap = links.find((l) => l.href && !/svg/.test(l.type || '') && !/\\.svg(\\?|$)/.test(l.href));
+            handler.postMessage({ type: 'icon', href: bitmap ? bitmap.href : location.origin + '/favicon.ico' });
+          };
+          document.addEventListener('DOMContentLoaded', icon);
+          addEventListener('load', icon);
           const sampleSoon = () => { if (!queued) { queued = true; setTimeout(sample, 120); } };
           document.addEventListener('scroll', sampleSoon, { capture: true, passive: true });
           document.addEventListener('DOMContentLoaded', sampleSoon);
@@ -244,6 +253,9 @@ final class PageEvents: NSObject, WKScriptMessageHandler {
             let down = body["state"] as? String == "down"
             // One animation for everything that follows the scroll: the capsule and the fade.
             if tab.isScrolledDown != down { withAnimation(.promptReshape) { tab.isScrolledDown = down } }
+        case "icon":
+            let url = (body["href"] as? String).flatMap(URL.init(string:))
+            if let url, url.scheme == "https" || url.scheme == "http", tab.iconURL != url { tab.iconURL = url }
         case "color":
             func part(_ key: String) -> Double { min(max((body[key] as? NSNumber)?.doubleValue ?? 1, 0), 1) }
             let color = PageColor(red: part("r"), green: part("g"), blue: part("b"))

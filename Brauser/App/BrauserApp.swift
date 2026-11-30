@@ -12,7 +12,7 @@ struct BrauserApp: App {
         .windowToolbarStyle(.unified(showsTitle: false))
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("New Tab") { model.browser.newTab() }
+                Button("New Tab") { model.newTab() }
                     .keyboardShortcut("t")
                 Button("Close Tab") { model.browser.closeActiveTab() }
                     .keyboardShortcut("w")
@@ -35,6 +35,8 @@ struct BrauserApp: App {
                 Button("Reload") { Task { await model.perform(.reload) } }
                     .keyboardShortcut("r")
                 Divider()
+                Button(model.showsTabs ? "Hide Tabs" : "Show Tabs") { model.toggleTabs() }
+                    .keyboardShortcut("s")
                 Button("Next Tab") { model.browser.nextTab() }
                     .keyboardShortcut("}", modifiers: [.command, .shift])
                 Button("Previous Tab") { model.browser.previousTab() }

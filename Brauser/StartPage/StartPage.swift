@@ -54,13 +54,19 @@ struct AnimatedBackdrop: View {
                     [1, 0.5],
                     [0, 1], [Float(0.5 + 0.2 * sin(t * 0.13)), 1], [1, 1],
                 ],
-                colors: [
-                    Color(red: 0.16, green: 0.20, blue: 0.52), Color(red: 0.42, green: 0.25, blue: 0.70), Color(red: 0.86, green: 0.38, blue: 0.56),
-                    Color(red: 0.10, green: 0.45, blue: 0.72), Color(red: 0.55, green: 0.48, blue: 0.92), Color(red: 0.98, green: 0.60, blue: 0.45),
-                    Color(red: 0.05, green: 0.28, blue: 0.45), Color(red: 0.20, green: 0.62, blue: 0.75), Color(red: 0.95, green: 0.78, blue: 0.55),
-                ]
+                colors: Backdrop.colors
             )
         }
         .ignoresSafeArea()
     }
+}
+
+/// Brauser's own colours: the start page and the frame around pages. Muted blue-greys with a
+/// little warmth in one corner, so it reads as a calm surface rather than a poster.
+enum Backdrop {
+    static let colors: [Color] = [
+        Color(red: 0.20, green: 0.22, blue: 0.33), Color(red: 0.36, green: 0.33, blue: 0.47), Color(red: 0.62, green: 0.50, blue: 0.56),
+        Color(red: 0.25, green: 0.38, blue: 0.48), Color(red: 0.50, green: 0.50, blue: 0.64), Color(red: 0.74, green: 0.64, blue: 0.60),
+        Color(red: 0.16, green: 0.25, blue: 0.32), Color(red: 0.37, green: 0.51, blue: 0.56), Color(red: 0.78, green: 0.73, blue: 0.67),
+    ]
 }

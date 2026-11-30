@@ -13,6 +13,8 @@ final class Tab: Identifiable {
     let autofill = PageAutofill()
     /// Scrolled down to read: the input shrinks out of the way.
     var isScrolledDown = false
+    /// The site's icon, for the list of tabs.
+    var iconURL: URL?
     /// The page's colour at the bottom of what's showing (the fade under the input takes it).
     var bottomColor: PageColor?
     @ObservationIgnored private let events = PageEvents()
@@ -97,14 +99,28 @@ final class BrowserModel {
         return tab
     }
 
-    func closeActiveTab() {
+    func closeActiveTab() { close(active) }
+
+    /// Closes a tab. The last one is replaced by a fresh start page.
+    func close(_ tab: Tab) {
+        guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
         if tabs.count == 1 {
             tabs = [Tab()]
             activeIndex = 0
             return
         }
-        tabs.remove(at: activeIndex)
-        activeIndex = min(activeIndex, tabs.count - 1)
+        tabs.remove(at: index)
+        if index < activeIndex {
+            activeIndex -= 1
+        } else {
+            activeIndex = min(activeIndex, tabs.count - 1)
+        }
+    }
+
+    func closeAll(except tab: Tab) {
+        guard tabs.contains(where: { $0.id == tab.id }) else { return }
+        tabs = [tab]
+        activeIndex = 0
     }
 
     func select(_ index: Int) {

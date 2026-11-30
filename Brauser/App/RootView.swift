@@ -11,11 +11,30 @@ struct RootView: View {
     /// Room kept free under the end of a page, so a site's footer clears the input.
     static let bottomSpace: CGFloat = 84
 
+    @State private var windowWidth: CGFloat = 1200
+
     var body: some View {
         ZStack(alignment: .bottom) {
             let tab = model.browser.active
-            WindowFrame(tint: tab.isBlank ? nil : tab.page.themeColor)
+            let tint = tab.isBlank ? nil : tab.page.themeColor
+            // The list of tabs takes this much from the page's left side.
+            // Never so wide that the page has no room for the input.
+            let widest = max(TabsSidebar.widths.lowerBound, windowWidth - TabsSidebar.pageMinimum)
+            let listWidth = min(model.tabsWidth, widest)
+            let side: CGFloat = model.showsTabs ? listWidth : 0
+            WindowFrame(tint: tint)
                 .ignoresSafeArea()
+
+            if model.showsTabs {
+                TabsSidebar(model: model, tint: tint, width: listWidth)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .ignoresSafeArea()
+                    // The page slides aside; the list's own lines fade in upwards (see TabsSidebar).
+                    // On the way out the list fades quickly, ahead of the page sliding back.
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.animation(.easeOut(duration: 0.12))))
+                    // Fixed layers: without them a view being removed drops behind the frame at once.
+                    .zIndex(1)
+            }
 
             Group {
                 if tab.isBlank {
@@ -41,12 +60,28 @@ struct RootView: View {
             // Saved passwords and passkeys under the sign-in field that has focus.
             .overlay(alignment: .topLeading) { AutofillMenuView(tabID: tab.id) }
             .padding(Self.inset)
+            .padding(.leading, side)
             .ignoresSafeArea()
+            .zIndex(2)
 
+            // Centred over the page, not the window.
             GlassPrompt(model: model)
                 .padding(.bottom, 28 + Self.inset)
+                .padding(.leading, side)
+                .zIndex(3)
+
+            if model.showsTabs {
+                // In the gap between the list and the page.
+                TabsResizer(model: model, width: listWidth, limit: widest)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.leading, side - 2)
+                    .ignoresSafeArea()
+                    .transition(.identity)
+                    .zIndex(4)
+            }
         }
-        .frame(minWidth: 800, minHeight: 560)
+        .frame(minWidth: 860, minHeight: 560)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
         .background(WindowConfigurator())
         .onExitCommand { model.cancel() }
         .onAppear { [model] in
@@ -139,11 +174,7 @@ private struct WindowFrame: View {
             MeshGradient(
                 width: 3, height: 3,
                 points: [[0, 0], [0.5, 0], [1, 0], [0, 0.5], [0.55, 0.45], [1, 0.5], [0, 1], [0.5, 1], [1, 1]],
-                colors: [
-                    Color(red: 0.16, green: 0.20, blue: 0.52), Color(red: 0.42, green: 0.25, blue: 0.70), Color(red: 0.86, green: 0.38, blue: 0.56),
-                    Color(red: 0.10, green: 0.45, blue: 0.72), Color(red: 0.55, green: 0.48, blue: 0.92), Color(red: 0.98, green: 0.60, blue: 0.45),
-                    Color(red: 0.05, green: 0.28, blue: 0.45), Color(red: 0.20, green: 0.62, blue: 0.75), Color(red: 0.95, green: 0.78, blue: 0.55),
-                ]
+                colors: Backdrop.colors
             )
             if let tint {
                 tint.transition(.opacity)

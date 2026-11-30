@@ -1,6 +1,7 @@
 import AppKit
 import Foundation
 import Observation
+import SwiftUI
 
 /// Ties the live voice session, typed commands and the browser together, and
 /// holds the prompt's state.
@@ -27,6 +28,13 @@ final class AppModel {
     /// A typed command while it runs.
     private(set) var heard: String?
     var card: Card?
+    /// The list of tabs down the side of the window.
+    private(set) var showsTabs = UserDefaults.standard.bool(forKey: "showsTabs")
+    /// How wide the list of tabs is. Drag its edge to change it.
+    private(set) var tabsWidth: CGFloat = {
+        let saved = UserDefaults.standard.double(forKey: "tabsWidth")
+        return saved > 0 ? min(max(saved, TabsSidebar.widths.lowerBound), TabsSidebar.widths.upperBound) : TabsSidebar.defaultWidth
+    }()
 
     @ObservationIgnored private var pending: (@MainActor () async -> Outcome)?
     @ObservationIgnored private var pendingLabel = ""
@@ -98,6 +106,27 @@ final class AppModel {
     func endTyping() {
         typedText = ""
         if phase == .typing { phase = .idle }
+    }
+
+    // MARK: Tabs
+
+    /// A fresh tab, with the cursor in the input ready for where to go.
+    func newTab() {
+        browser.newTab()
+        typedText = ""
+        beginTyping()
+    }
+
+    /// Sets the list's width while its edge is dragged; `save` once the drag ends.
+    func resizeTabs(to width: CGFloat, save: Bool = false) {
+        tabsWidth = min(max(width, TabsSidebar.widths.lowerBound), TabsSidebar.widths.upperBound)
+        if save { UserDefaults.standard.set(Double(tabsWidth), forKey: "tabsWidth") }
+    }
+
+    func toggleTabs() {
+        endTyping()
+        withAnimation(.snappy(duration: 0.26)) { showsTabs.toggle() }
+        UserDefaults.standard.set(showsTabs, forKey: "showsTabs")
     }
 
     // MARK: Page actions

@@ -66,6 +66,14 @@ struct GlassPrompt: View {
         .onChange(of: model.phase) { _, phase in
             fieldFocused = phase == .typing
         }
+        // A click straight into the field focuses it before anything else happens.
+        .onChange(of: fieldFocused) { _, focused in
+            if focused, model.phase == .idle { model.beginTyping() }
+        }
+        // A new tab while already typing: the cursor stays in the input.
+        .onChange(of: model.browser.active.id) { _, _ in
+            if model.phase == .typing { fieldFocused = true }
+        }
         // Clicking away is handled by `OutsideClick`, not by focus loss: a timer on focus
         // loss could close the chips mid-click, before the button fired.
     }
@@ -131,7 +139,10 @@ struct GlassPrompt: View {
         .clipShape(.capsule)
         .overlay { LoadingRing(progress: model.browser.active.page.estimatedProgress, isLoading: model.browser.active.page.isLoading) }
         .contentShape(.capsule)
-        .onTapGesture { if model.phase == .idle { model.beginTyping() } }
+        .onTapGesture {
+            if model.phase == .idle { model.beginTyping() }
+            fieldFocused = true
+        }
         .glassEffect(capsuleGlass, in: .capsule)
         .glassEffectID("capsule", in: glass)
         // Settles a little lower while small, like Safari's collapsed bar.
@@ -147,7 +158,9 @@ struct GlassPrompt: View {
     @ViewBuilder
     private var content: some View {
         switch line {
-        case .typing:
+        case .typing, .idle:
+            // The field is there while idle too, so a click puts the cursor in it at once:
+            // nothing has to be created first.
             ZStack(alignment: .leading) {
                 if model.typedText.isEmpty { Placeholder() }
                 TextField("", text: $model.typedText)
@@ -156,9 +169,9 @@ struct GlassPrompt: View {
                     .focused($fieldFocused)
                     .onSubmit { model.submitTyped() }
                     .onExitCommand { model.cancel() }
+                    // Coming back from a voice or status line, the field is new again.
+                    .onAppear { if model.phase == .typing { fieldFocused = true } }
             }
-        case .idle:
-            Placeholder()
         case .working:
             HStack(spacing: 10) {
                 ProgressView().controlSize(.small)
@@ -292,31 +305,23 @@ private struct PromptActions: View {
                         .chip(id: "copy", in: glass)
                 }
 
-                Button {
-                    model.browser.newTab()
-                    model.endTyping()
-                } label: { ChipLabel(title: "New Tab", icon: "plus") }
+                Button { model.newTab() } label: { ChipLabel(title: "New Tab", icon: "plus") }
                 .chip(id: "newtab", in: glass)
             }
 
-            if model.browser.tabs.count > 1 {
-                Menu {
-                    ForEach(Array(model.browser.tabs.enumerated()), id: \.element.id) { index, item in
-                        Button(item.displayTitle) {
-                            model.browser.select(index)
-                            model.endTyping()
-                        }
-                    }
-                    Divider()
-                    Button("Close Tab") { model.browser.closeActiveTab() }
-                } label: {
-                    ChipLabel(title: "\(model.browser.tabs.count) Tabs", icon: "square.on.square")
-                }
-                .menuStyle(.button)
-                .menuIndicator(.hidden)
-                .chip(id: "tabs", in: glass)
+            // Opens the list of tabs down the side of the window.
+            Button { model.toggleTabs() } label: {
+                ChipLabel(title: model.showsTabs ? "Hide Tabs" : tabsTitle, icon: "sidebar.left")
             }
+            .chip(id: "tabs", in: glass)
         }
+    }
+}
+
+private extension PromptActions {
+    var tabsTitle: String {
+        let count = model.browser.tabs.count
+        return count > 1 ? "\(count) Tabs" : "Tabs"
     }
 }
 

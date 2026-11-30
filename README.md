@@ -33,12 +33,16 @@ Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) t
 |---|---|
 | ⌥ (tap on its own) or ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
 | Click the capsule or ⌘ L | Type; also shows Copy Link, New Tab, Tabs |
+| Tabs chip or ⌘ S | Show / hide the list of tabs down the left side |
+| Drag the list's right edge | Make the list of tabs wider or narrower (double-click for the usual width) |
 | Esc | Stop it talking, or stop listening |
 | ⌘ / | What can I say? |
 
 While you read, the page blurs and fades into its own colour under the input, as in Safari on iPhone: a small page script reads the colour at the bottom of what's showing, so a dark footer gets a dark fade.
-Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top or bottom, or opening a page brings it back. Click the pill to type.
+Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top, or opening a page brings it back. It stays small at the end of a page. Click the pill to type.
 The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`, reached through `WebPage`'s stored web view by reflection (`Tab.reserveBottomSpace`); if a WebKit update renames that property, pages end under the input again and nothing else breaks.
+
+The list of tabs sits on the window's frame, like Dia's: the page slides over to make room and the input stays centred over the page. Click a tab to switch, the × that appears under the pointer to close it, **New Tab** at the top to add one; right-click for Close Other Tabs and Copy Link. Each row shows the site's icon (read from the page) or a spinner while it loads. Whether the list is open is remembered.
 
 Talk normally: “open the verge”, “search youtube for lofi and play the first one”, “scroll to the reviews”,
 “what's this page about?”, “what do you see?”, “open wikipedia in a new tab”, “pause the video”.
@@ -67,7 +71,7 @@ Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `
 
 ```
 Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, OptionTap
-Brauser/Browser      tabs (WebPage per tab), URL resolution for spoken site names
+Brauser/Browser      tabs (WebPage per tab), TabsSidebar (the list of tabs), URL resolution for spoken site names
 Brauser/Prompt       GlassPrompt (the one capsule, ⌥ key, action chips), CardView (summary / confirm / help / API key)
 Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
 Brauser/Voice        Speaker (Mac voice fallback)
