@@ -51,7 +51,7 @@ struct CardView: View {
                     helpRow("Page", "“scroll to the reviews”, “zoom in”, “pause the video”, “show numbers”")
                     helpRow("Tabs", "“open wikipedia in a new tab”, “back to the github tab”")
                 }
-                Text("It acts silently and only speaks when you ask it something. ⌥ Space to start or stop listening · ⌘ L to type · Esc to stop.")
+                Text("It acts silently and only speaks when you ask it something. The microphone button or ⌥ Space starts and stops listening · ⌘ L to type · Esc to stop.")
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 HStack {

@@ -1,8 +1,8 @@
 import SwiftUI
 
-/// The only control in Brauser: one floating glass capsule. Click it to type (and
-/// a row of actions grows out of it); tap ⌥ to speak. Cards for questions, help
-/// and the API key grow out of it too.
+/// The only control in Brauser: one floating glass capsule, with the voice button beside
+/// it. Click the capsule to type (and a row of actions grows out of it); click the button
+/// to speak, and again to stop. Cards for questions, help and the API key grow out of it too.
 struct GlassPrompt: View {
     @Bindable var model: AppModel
     @Namespace private var glass
@@ -14,6 +14,9 @@ struct GlassPrompt: View {
     private let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
     /// The widest the capsule gets.
     private static let slotWidth: CGFloat = 560
+    /// Between the capsule and the voice button: more than the glass container's merge
+    /// distance, so they stay two shapes.
+    private static let voiceGap: CGFloat = 10
     /// Width of the site's name in the small pill.
     @State private var siteWidth: CGFloat = 150
 
@@ -99,8 +102,9 @@ struct GlassPrompt: View {
         if live.isSpeaking || !live.saying.isEmpty { return .saying }
         if live.isThinking { return .thinking }
         if model.status != nil { return .status }
-        if live.state == .connecting { return .connecting }
-        if live.isActive { return .listening }
+        // A session that only answers something typed is working, not listening.
+        if live.state == .connecting { return live.isVoice ? .connecting : .thinking }
+        if live.isVoice { return .listening }
         return .idle
     }
 
@@ -114,12 +118,8 @@ struct GlassPrompt: View {
                 content
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .transition(.blurReplace)
-                if line == .typing || line == .idle {
-                    OptionKey(action: model.pressedSpeakKey)
-                }
             }
-            .padding(.leading, 20)
-            .padding(.trailing, 10)
+            .padding(.horizontal, 20)
             .frame(width: capsuleWidth, height: 48)
             .scaleEffect(compact ? 0.72 : 1)
             .blur(radius: compact ? 4 : 0)
@@ -145,12 +145,22 @@ struct GlassPrompt: View {
         }
         .glassEffect(capsuleGlass, in: .capsule)
         .glassEffectID("capsule", in: glass)
+        // The voice button rides the capsule's right edge, and goes away with the small pill.
+        .overlay(alignment: .trailing) {
+            VoiceButton(model: model)
+                .scaleEffect(compact ? 0.6 : 1)
+                .opacity(compact ? 0 : 1)
+                .allowsHitTesting(!compact)
+                .offset(x: VoiceButton.size + Self.voiceGap)
+        }
         // Settles a little lower while small, like Safari's collapsed bar.
         .offset(y: compact ? 14 : 0)
         // A slot that never changes size. The capsule reshapes inside it, around its own centre,
         // so nothing outside has to move: if the layout around it moved instead, that move
         // would not be animated and the capsule would jump sideways before changing size.
-        .frame(width: Self.slotWidth, height: 48, alignment: .bottom)
+        // It is wide enough to hold the voice button too, with the same room on the left so
+        // the capsule stays in the middle.
+        .frame(width: Self.slotWidth + 2 * (VoiceButton.size + Self.voiceGap), height: 48, alignment: .bottom)
         .animation(.smooth(duration: 0.25), value: line)
         .animation(.promptReshape, value: compact)
     }
@@ -204,14 +214,14 @@ struct GlassPrompt: View {
         case .listening:
             HStack(spacing: 12) {
                 LevelBars(level: live.micLevel)
-                lineText("Listening… say what you want · esc to stop", secondary: true)
+                lineText("Listening… say what you want", secondary: true)
             }
         }
     }
 
     private var capsuleGlass: Glass {
         if live.isUserSpeaking { return .regular.tint(.red.opacity(0.45)).interactive() }
-        if live.isActive { return .regular.tint(.red.opacity(0.22)).interactive() }
+        if live.isVoice { return .regular.tint(.red.opacity(0.22)).interactive() }
         return .readable.interactive()
     }
 
@@ -248,46 +258,43 @@ private struct CompactSite: View {
     }
 }
 
-/// "Type or press ⌥ to speak".
+/// What the empty input says.
 private struct Placeholder: View {
     var body: some View {
-        HStack(spacing: 5) {
-            Text("Type or press")
-            KeyCap()
-            Text("to speak")
-        }
-        .font(.system(size: 15, weight: .medium))
-        .foregroundStyle(.secondary)
-        .allowsHitTesting(false)
+        Text("Type a command or an address")
+            .font(.system(size: 15, weight: .medium))
+            .foregroundStyle(.secondary)
+            .lineLimit(1)
+            .allowsHitTesting(false)
     }
 }
 
-/// The ⌥ key, drawn as a small keycap.
-private struct KeyCap: View {
-    var body: some View {
-        Image(systemName: "option")
-            .font(.system(size: 11, weight: .semibold))
-            .frame(width: 22, height: 20)
-            .background(.primary.opacity(0.1), in: .rect(cornerRadius: 5, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 5, style: .continuous).strokeBorder(.primary.opacity(0.18), lineWidth: 0.5))
-    }
-}
+/// Beside the capsule: a microphone that starts listening, and a red stop button while
+/// it is. It is the one place voice starts from, apart from ⌥ Space.
+private struct VoiceButton: View {
+    let model: AppModel
 
-/// The voice button at the capsule's end: the ⌥ key, clickable.
-private struct OptionKey: View {
-    let action: () -> Void
+    static let size: CGFloat = 48
 
     var body: some View {
-        Button(action: action) {
-            Image(systemName: "option")
-                .font(.system(size: 14, weight: .semibold))
-                .frame(width: 34, height: 34)
+        let on = model.live.isVoice
+        Button { model.toggleVoice() } label: {
+            Image(systemName: on ? "stop.fill" : "mic.fill")
+                .font(.system(size: on ? 15 : 17, weight: .semibold))
+                .foregroundStyle(on ? Color.white : Color.primary.opacity(0.8))
+                .contentTransition(.symbolEffect(.replace))
+                .frame(width: Self.size, height: Self.size)
+                // A solid red disc, not a tint on the glass: a tint washes out when the
+                // window isn't the active one, and stop has to be findable at a glance.
+                .background(Color(red: 0.90, green: 0.20, blue: 0.19).opacity(on ? 1 : 0), in: .circle)
                 .contentShape(.circle)
         }
         .buttonStyle(.plain)
         .focusable(false)
-        .background(.primary.opacity(0.08), in: .circle)
-        .help("Speak (tap ⌥)")
+        .glassEffect(.readable.interactive(), in: .circle)
+        .help(on ? "Stop listening (esc)" : "Speak (⌥ Space)")
+        .accessibilityLabel(on ? "Stop listening" : "Speak")
+        .animation(.smooth(duration: 0.2), value: on)
     }
 }
 

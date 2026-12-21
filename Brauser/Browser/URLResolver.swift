@@ -86,6 +86,16 @@ enum URLResolver {
             && tld.unicodeScalars.allSatisfy(CharacterSet.letters.contains)
     }
 
+    /// A web address typed as one: "https://…" or "example.com/Some/Path". Capitals are kept,
+    /// since they matter in a path. Nil for anything with a space in it or that isn't an address.
+    static func typedAddress(_ text: String) -> URL? {
+        let s = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !s.isEmpty, !s.contains(" ") else { return nil }
+        let lower = s.lowercased()
+        if lower.hasPrefix("http://") || lower.hasPrefix("https://") { return URL(string: s) }
+        return looksLikeDomain(lower) ? URL(string: "https://" + s) : nil
+    }
+
     /// URL for something the user wants to open. Falls back to "<word>.com" for a
     /// single word, and nil when it doesn't look like a site at all.
     static func url(for spoken: String) -> URL? {
