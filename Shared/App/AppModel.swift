@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import Observation
 import SwiftUI
@@ -32,7 +31,7 @@ final class AppModel {
     /// How wide the list of tabs is. Drag its edge to change it.
     private(set) var tabsWidth: CGFloat = {
         let saved = UserDefaults.standard.double(forKey: "tabsWidth")
-        return saved > 0 ? min(max(saved, TabsSidebar.widths.lowerBound), TabsSidebar.widths.upperBound) : TabsSidebar.defaultWidth
+        return saved > 0 ? min(max(saved, TabsList.widths.lowerBound), TabsList.widths.upperBound) : TabsList.defaultWidth
     }()
 
     @ObservationIgnored private var pending: (@MainActor () async -> Outcome)?
@@ -113,7 +112,7 @@ final class AppModel {
 
     /// Sets the list's width while its edge is dragged; `save` once the drag ends.
     func resizeTabs(to width: CGFloat, save: Bool = false) {
-        tabsWidth = min(max(width, TabsSidebar.widths.lowerBound), TabsSidebar.widths.upperBound)
+        tabsWidth = min(max(width, TabsList.widths.lowerBound), TabsList.widths.upperBound)
         if save { UserDefaults.standard.set(Double(tabsWidth), forKey: "tabsWidth") }
     }
 
@@ -127,8 +126,7 @@ final class AppModel {
 
     func copyLink() {
         guard let url = browser.active.page.url else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+        Clipboard.copy(url.absoluteString)
         endTyping()
         show("Link copied")
     }

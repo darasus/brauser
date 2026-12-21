@@ -1,4 +1,3 @@
-import AppKit
 import Foundation
 import SwiftUI
 import WebKit
@@ -224,10 +223,9 @@ final class PageBridge {
               let w = (box["w"] as? NSNumber)?.doubleValue, let h = (box["h"] as? NSNumber)?.doubleValue, w > 0, h > 0
         else { return nil }
         let rect = CGRect(x: x, y: y, width: w, height: h)
-        guard let data = try? await page.exported(as: .image(region: .rect(rect), snapshotWidth: min(width, w))),
-              let bitmap = NSBitmapImageRep(data: data)
+        guard let data = try? await page.exported(as: .image(region: .rect(rect), snapshotWidth: min(width, w)))
         else { return nil }
-        return bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.7])
+        return Device.jpeg(from: data)
     }
 
     func text(on page: WebPage, max: Int = 8000) async -> String {

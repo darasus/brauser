@@ -111,12 +111,18 @@ struct AutofillMenuView: View {
 
 /// "Passwords…": opens Brauser's settings, where saved passwords are.
 private struct PasswordsLink: View {
+    #if os(macOS)
     @Environment(\.openSettings) private var openSettings
+    #endif
 
     var body: some View {
         Button {
             Autofill.shared.closeMenu()
+            #if os(macOS)
             openSettings()
+            #else
+            Autofill.shared.showPasswords = true
+            #endif
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: "lock.fill")
@@ -170,7 +176,7 @@ struct SaveOfferCard: View {
         let account = offer.username.isEmpty ? offer.site : "\(offer.username) on \(offer.site)"
         return isUpdate
             ? "Brauser will use the new password for \(account)."
-            : "For \(account). Brauser fills it in next time, after Touch ID."
+            : "For \(account). Brauser fills it in next time, after \(Device.unlockName)."
     }
 }
 

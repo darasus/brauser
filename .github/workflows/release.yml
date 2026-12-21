@@ -98,6 +98,46 @@ jobs:
           [ -f release/appcast.xml ] && FILES+=(release/appcast.xml)
           gh release upload "${GITHUB_REF_NAME}" "${FILES[@]}" --clobber
 
+  # The iPhone and iPad app goes to TestFlight from the same tag. It needs its own three
+  # secrets (see README, Releasing) and is skipped without them.
+  ios:
+    needs: prepare
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - name: Check for the App Store Connect key
+        id: key
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+        run: |
+          if [ -n "$ASC_KEY_ID" ]; then echo "present=true" >> "$GITHUB_OUTPUT"; else echo "No ASC_KEY_ID secret: skipping TestFlight"; fi
+      - name: Use the newest Xcode on the runner
+        if: steps.key.outputs.present == 'true'
+        run: |
+          XCODE="$(ls -d /Applications/Xcode*.app | grep -v -i beta | sort -V | tail -n 1)"
+          echo "Using $XCODE"
+          sudo xcode-select -s "$XCODE"
+          xcodebuild -version
+      - if: steps.key.outputs.present == 'true'
+        run: brew install xcodegen
+      - name: Build and upload to TestFlight
+        if: steps.key.outputs.present == 'true'
+        env:
+          ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+          ASC_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Goes up with every run of this workflow, which is all App Store Connect asks of it.
+          BUILD_NUMBER: ${{ github.run_number }}
+        shell: bash
+        run: |
+          export ASC_KEY_PATH="$RUNNER_TEMP/AuthKey_$ASC_KEY_ID.p8"
+          printf '%s\n' "$ASC_KEY_P8" > "$ASC_KEY_PATH"
+          unset ASC_KEY_P8
+          scripts/testflight.sh
+          rm -f "$ASC_KEY_PATH"
+
   publish:
     needs: macos
     runs-on: ubuntu-latest

@@ -266,7 +266,7 @@ final class PasswordVault {
 
 /// Where the vault lives: an encrypted file, and the key to it, wrapped by the Secure Enclave.
 ///
-/// The key file holds a Secure Enclave key (usable only on this Mac's Secure Enclave) and a
+/// The key file holds a Secure Enclave key (usable only on this device's Secure Enclave) and a
 /// public key; the vault key is derived from the two by key agreement, so copying both files
 /// to another machine opens nothing.
 struct VaultStorage: Sendable {
@@ -299,11 +299,23 @@ struct VaultStorage: Sendable {
 
     enum Failure: LocalizedError {
         case noSecureEnclave
-        var errorDescription: String? { "this Mac has no Secure Enclave" }
+        var errorDescription: String? { "this device has no Secure Enclave" }
     }
 
     func key() throws -> SymmetricKey {
         if let fixedKey { return fixedKey }
+        #if targetEnvironment(simulator)
+        // The iOS Simulator has no Secure Enclave. A random key in a file stands in for it
+        // there, so saving and filling can be tried; it protects nothing.
+        if !SecureEnclave.isAvailable {
+            let url = folder.appending(path: "vault-simulator-key")
+            if let data = try? Data(contentsOf: url), data.count == 32 { return SymmetricKey(data: data) }
+            let key = SymmetricKey(size: .bits256)
+            try prepareFolder()
+            try key.withUnsafeBytes { Data($0) }.write(to: url, options: .atomic)
+            return key
+        }
+        #endif
         if let data = try? Data(contentsOf: keyURL) {
             let wrapped = try JSONDecoder().decode(WrappedKey.self, from: data)
             let enclaveKey = try SecureEnclave.P256.KeyAgreement.PrivateKey(dataRepresentation: wrapped.enclaveKey)

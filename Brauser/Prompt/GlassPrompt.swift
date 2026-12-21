@@ -85,28 +85,14 @@ struct GlassPrompt: View {
 
     private var live: RealtimeAgent { model.live }
 
-    private enum Line: Equatable {
-        case typing, working, hearing, saying, thinking, status, listening, connecting, idle
-    }
+    private typealias Line = PromptLine
 
     /// Scrolled down to read with nothing going on: a small pill with the site's name.
     private var isCompact: Bool {
         line == .idle && model.card == nil && model.browser.active.isScrolledDown && !model.browser.active.isBlank
     }
 
-    /// What the capsule shows, most important first.
-    private var line: Line {
-        if model.phase == .typing { return .typing }
-        if model.phase == .working { return .working }
-        if live.isUserSpeaking { return .hearing }
-        if live.isSpeaking || !live.saying.isEmpty { return .saying }
-        if live.isThinking { return .thinking }
-        if model.status != nil { return .status }
-        // A session that only answers something typed is working, not listening.
-        if live.state == .connecting { return live.isVoice ? .connecting : .thinking }
-        if live.isVoice { return .listening }
-        return .idle
-    }
+    private var line: Line { PromptLine.current(model) }
 
     private var capsule: some View {
         let compact = isCompact
@@ -172,7 +158,7 @@ struct GlassPrompt: View {
             // The field is there while idle too, so a click puts the cursor in it at once:
             // nothing has to be created first.
             ZStack(alignment: .leading) {
-                if model.typedText.isEmpty { Placeholder() }
+                if model.typedText.isEmpty { PromptPlaceholder() }
                 TextField("", text: $model.typedText)
                     .textFieldStyle(.plain)
                     .font(.system(size: 15, weight: .medium))
@@ -182,40 +168,8 @@ struct GlassPrompt: View {
                     // Coming back from a voice or status line, the field is new again.
                     .onAppear { if model.phase == .typing { fieldFocused = true } }
             }
-        case .working:
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                lineText(model.heard.map { "“\($0)”" } ?? "Working…")
-            }
-        case .hearing:
-            HStack(spacing: 12) {
-                LevelBars(level: live.micLevel)
-                lineText(live.heard.isEmpty ? "…" : live.heard, head: true)
-            }
-        case .thinking:
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                lineText(live.heard.isEmpty ? "Working…" : live.heard, head: true, secondary: true)
-            }
-        case .saying:
-            HStack(spacing: 10) {
-                Image(systemName: "speaker.wave.2.fill")
-                    .symbolEffect(.variableColor.iterative, isActive: live.isSpeaking)
-                    .foregroundStyle(.secondary)
-                lineText(live.saying, head: true)
-            }
-        case .status:
-            lineText(model.status ?? "")
-        case .connecting:
-            HStack(spacing: 10) {
-                ProgressView().controlSize(.small)
-                lineText("Connecting…", secondary: true)
-            }
-        case .listening:
-            HStack(spacing: 12) {
-                LevelBars(level: live.micLevel)
-                lineText("Listening… say what you want", secondary: true)
-            }
+        default:
+            PromptLineContent(model: model, line: line)
         }
     }
 
@@ -223,15 +177,6 @@ struct GlassPrompt: View {
         if live.isUserSpeaking { return .regular.tint(.red.opacity(0.45)).interactive() }
         if live.isVoice { return .regular.tint(.red.opacity(0.22)).interactive() }
         return .readable.interactive()
-    }
-
-    private func lineText(_ text: String, head: Bool = false, secondary: Bool = false) -> some View {
-        Text(text)
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(secondary ? .secondary : .primary)
-            .lineLimit(1)
-            .truncationMode(head ? .head : .tail)
-            .contentTransition(.interpolate)
     }
 
     private var capsuleWidth: CGFloat {
@@ -255,46 +200,6 @@ private struct CompactSite: View {
             .lineLimit(1)
             .truncationMode(.middle)
             .allowsHitTesting(false)
-    }
-}
-
-/// What the empty input says.
-private struct Placeholder: View {
-    var body: some View {
-        Text("Type a command or an address")
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .allowsHitTesting(false)
-    }
-}
-
-/// Beside the capsule: a microphone that starts listening, and a red stop button while
-/// it is. It is the one place voice starts from, apart from ⌥ Space.
-private struct VoiceButton: View {
-    let model: AppModel
-
-    static let size: CGFloat = 48
-
-    var body: some View {
-        let on = model.live.isVoice
-        Button { model.toggleVoice() } label: {
-            Image(systemName: on ? "stop.fill" : "mic.fill")
-                .font(.system(size: on ? 15 : 17, weight: .semibold))
-                .foregroundStyle(on ? Color.white : Color.primary.opacity(0.8))
-                .contentTransition(.symbolEffect(.replace))
-                .frame(width: Self.size, height: Self.size)
-                // A solid red disc, not a tint on the glass: a tint washes out when the
-                // window isn't the active one, and stop has to be findable at a glance.
-                .background(Color(red: 0.90, green: 0.20, blue: 0.19).opacity(on ? 1 : 0), in: .circle)
-                .contentShape(.circle)
-        }
-        .buttonStyle(.plain)
-        .focusable(false)
-        .glassEffect(.readable.interactive(), in: .circle)
-        .help(on ? "Stop listening (esc)" : "Speak (⌥ Space)")
-        .accessibilityLabel(on ? "Stop listening" : "Speak")
-        .animation(.smooth(duration: 0.2), value: on)
     }
 }
 
@@ -329,50 +234,6 @@ private extension PromptActions {
     var tabsTitle: String {
         let count = model.browser.tabs.count
         return count > 1 ? "\(count) Tabs" : "Tabs"
-    }
-}
-
-/// A chip's title and icon, sized to the whole pill. The size sits inside the button's
-/// label so a click anywhere on the pill counts, not only on its text.
-private struct ChipLabel: View {
-    let title: String
-    let icon: String
-
-    var body: some View {
-        Label(title, systemImage: icon)
-            .labelStyle(.titleAndIcon)
-            .font(.system(size: 13, weight: .medium))
-            .padding(.horizontal, 14)
-            .frame(height: 34)
-            .contentShape(.capsule)
-    }
-}
-
-private extension View {
-    /// A small glass action pill around a `ChipLabel`.
-    func chip(id: String, in namespace: Namespace.ID) -> some View {
-        self
-            .buttonStyle(.plain)
-            .glassEffect(.readable.interactive(), in: .capsule)
-            .glassEffectID(id, in: namespace)
-    }
-}
-
-/// A live microphone level meter.
-private struct LevelBars: View {
-    let level: Float
-    private let weights: [CGFloat] = [0.55, 0.85, 1, 0.75, 0.5]
-
-    var body: some View {
-        HStack(spacing: 3) {
-            ForEach(weights.indices, id: \.self) { i in
-                Capsule()
-                    .frame(width: 3, height: 6 + 18 * CGFloat(level) * weights[i])
-            }
-        }
-        .frame(height: 24)
-        .foregroundStyle(.primary.opacity(0.8))
-        .animation(.easeOut(duration: 0.12), value: level)
     }
 }
 
@@ -457,16 +318,3 @@ private struct LoadingRing: View {
     }
 }
 
-extension Animation {
-    /// The capsule changing between the full input and the small pill: one soft spring for
-    /// its size, place and the fade under it, with a slight overshoot.
-    static let promptReshape = Animation.spring(duration: 0.5, bounce: 0.18)
-}
-
-extension Glass {
-    /// Light, frosted glass: a strong white wash over the blur, so it reads as frosted
-    /// rather than clear and dark text stays readable over busy or dark pages.
-    static var readable: Glass {
-        .regular.tint(.white.opacity(0.6))
-    }
-}

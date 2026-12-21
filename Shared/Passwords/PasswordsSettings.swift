@@ -1,4 +1,3 @@
-import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
@@ -49,7 +48,9 @@ struct PasswordsSettings: View {
             }
             .padding(12)
         }
+        #if os(macOS)
         .frame(width: 620, height: 460)
+        #endif
         .fileImporter(isPresented: $importing, allowedContentTypes: [.commaSeparatedText, .plainText]) { result in
             importFile(result)
         }
@@ -164,15 +165,14 @@ struct PasswordsSettings: View {
             guard await vault.verify("copy your password for \(login.site)") else { return }
             copy(login.password)
             message = "Copied. The clipboard is cleared in a minute."
-            let count = NSPasteboard.general.changeCount
+            let count = Clipboard.changeCount
             try? await Task.sleep(for: .seconds(60))
-            if NSPasteboard.general.changeCount == count { NSPasteboard.general.clearContents() }
+            if Clipboard.changeCount == count { Clipboard.clear() }
         }
     }
 
     private func copy(_ text: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        Clipboard.copy(text)
     }
 
     private func importFile(_ result: Result<URL, Error>) {
