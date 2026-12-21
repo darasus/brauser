@@ -4,7 +4,7 @@ A voice-first macOS browser. One full-screen page, one floating Liquid Glass pro
 Talk to it and it navigates, searches and works the page for you, silently. It only speaks when you ask it something.
 
 Voice runs on OpenAI's Realtime API (`gpt-realtime-2.1`) over a WebSocket: it hears you, calls browser tools, and can look at a screenshot of the page.
-Pages render in WebKit. Simple typed commands ("back", "scroll down", "open github") run locally without the model.
+Pages render in WebKit. Simple typed commands ("back", "scroll down", "open github") run locally without the model. A typed address just opens. Anything else you type goes to the model for one answer; the microphone only comes on from the voice button or ⌥ Space.
 
 ## Run
 
@@ -21,7 +21,7 @@ xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD 
 open build/DD/Build/Products/Debug/Brauser.app
 ```
 
-Needs macOS 26+, Xcode 26+ and an OpenAI API key. The first ⌥ Space asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
+Needs macOS 26+, Xcode 26+ and an OpenAI API key. The first time you start voice it asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
 
 Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
 
@@ -31,7 +31,7 @@ Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) t
 
 | Key | Does |
 |---|---|
-| ⌥ (tap on its own) or ⌥ Space | Start / stop listening (stops by itself after 2 minutes of quiet) |
+| Microphone button beside the input, or ⌥ Space | Start listening; the button turns into a red stop button, which stops it (it also stops by itself after 2 minutes of quiet) |
 | Click the capsule or ⌘ L | Type; also shows Copy Link, New Tab, Tabs |
 | Tabs chip or ⌘ S | Show / hide the list of tabs down the left side |
 | Drag the list's right edge | Make the list of tabs wider or narrower (double-click for the usual width) |
@@ -116,9 +116,9 @@ only accepts an update with the same identifier, signed with the same key.
 ## Layout
 
 ```
-Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, OptionTap, Updates (Sparkle)
+Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, Updates (Sparkle)
 Brauser/Browser      tabs (WebPage per tab), TabsSidebar (the list of tabs), URL resolution for spoken site names
-Brauser/Prompt       GlassPrompt (the one capsule, ⌥ key, action chips), CardView (summary / confirm / help / API key)
+Brauser/Prompt       GlassPrompt (the one capsule, the voice button beside it, action chips), CardView (summary / confirm / help / API key)
 Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
 Brauser/Voice        Speaker (Mac voice fallback)
 Brauser/Intent       BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)

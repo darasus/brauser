@@ -16,7 +16,6 @@ final class AppModel {
     let speaker = Speaker()
     let intent = IntentEngine()
     let bridge = PageBridge()
-    @ObservationIgnored let optionTap = OptionTap()
     @ObservationIgnored private(set) lazy var runner = CommandRunner(
         browser: browser, bridge: bridge, intent: intent, speaker: speaker
     )
@@ -50,20 +49,15 @@ final class AppModel {
 
     // MARK: Live voice
 
-    /// ⌥: start listening. While listening it only cuts the model off if it's talking;
-    /// people press it before each request, so it never stops the session. Esc does.
-    func pressedSpeakKey() {
-        if live.isActive {
-            if live.isSpeaking { live.interrupt() }
-            if !live.hasMicrophone { startLive(microphone: true) }
+    /// The voice button and ⌥ Space: start listening, or stop if it already is.
+    /// Nothing else turns the microphone on.
+    func toggleVoice() {
+        if live.isVoice {
+            live.stop()
         } else {
+            endTyping()
             startLive(microphone: true)
         }
-    }
-
-    /// The menu item: start or stop listening.
-    func toggleLive() {
-        live.isActive ? live.stop() : startLive(microphone: true)
     }
 
     func startLive(microphone: Bool) {
@@ -165,6 +159,12 @@ final class AppModel {
     /// Runs a typed command or start-page suggestion. Clear, simple commands run
     /// right away; everything else goes to the live model when there's a key.
     func handle(_ utterance: String) async {
+        // An address typed as an address just opens.
+        if let url = URLResolver.typedAddress(utterance) {
+            phase = .idle
+            browser.load(url)
+            return
+        }
         let fast = FastMatcher.parse(utterance)
         // With the model connected, only clear-cut commands skip it. Anything that names
         // something on the page ("find…", "click…", "type…") reads better with the model.

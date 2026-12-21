@@ -64,6 +64,14 @@ struct URLResolverTests {
         #expect(!URLResolver.isNavigable("the first result"))
     }
 
+    @Test func typedAddressesOpenAsTyped() {
+        #expect(URLResolver.typedAddress("https://en.wikipedia.org/wiki/Web_browser")?.absoluteString == "https://en.wikipedia.org/wiki/Web_browser")
+        #expect(URLResolver.typedAddress(" nos.nl/Nieuws ")?.absoluteString == "https://nos.nl/Nieuws")
+        #expect(URLResolver.typedAddress("github") == nil)
+        #expect(URLResolver.typedAddress("open apple.com") == nil)
+        #expect(URLResolver.typedAddress("what is this page about?") == nil)
+    }
+
     @Test func searchURLs() {
         #expect(URLResolver.searchURL(query: "a&b").absoluteString == "https://www.google.com/search?q=a%26b")
         #expect(URLResolver.searchURL(query: "lofi", site: "YouTube").absoluteString == "https://www.youtube.com/results?search_query=lofi")

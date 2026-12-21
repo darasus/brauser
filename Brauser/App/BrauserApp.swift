@@ -22,7 +22,7 @@ struct BrauserApp: App {
                     .keyboardShortcut("w")
             }
             CommandMenu("Voice") {
-                Button(model.live.isActive ? "Stop Listening" : "Listen") { model.toggleLive() }
+                Button(model.live.isVoice ? "Stop Listening" : "Listen") { model.toggleVoice() }
                     .keyboardShortcut(.space, modifiers: .option)
                 Button("Type a Command") { model.beginTyping() }
                     .keyboardShortcut("l")

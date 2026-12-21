@@ -39,6 +39,8 @@ final class RealtimeAgent {
     private(set) var isThinking = false
     private(set) var micLevel: Float = 0
     private(set) var hasMicrophone = false
+    /// The session was started to listen, not only to answer something typed.
+    private(set) var wantsMicrophone = false
 
     @ObservationIgnored weak var host: RealtimeHost?
 
@@ -55,7 +57,6 @@ final class RealtimeAgent {
 
     @ObservationIgnored private let socket = RealtimeSocket()
     @ObservationIgnored private var audio: RealtimeAudio?
-    @ObservationIgnored private var wantsMicrophone = false
     @ObservationIgnored private var queuedText: [String] = []
     @ObservationIgnored private var responseActive = false
     @ObservationIgnored private var chainDepth = 0
@@ -65,9 +66,13 @@ final class RealtimeAgent {
     @ObservationIgnored private var pendingSpeech: String?
     @ObservationIgnored private var pageContext = ""
     @ObservationIgnored private var idleTask: Task<Void, Never>?
+    @ObservationIgnored private var closeTask: Task<Void, Never>?
     @ObservationIgnored private let fallbackVoice = Speaker()
 
     var isActive: Bool { state != .off }
+    /// Voice mode: connecting to listen, or listening. A session that only answers
+    /// something typed is active but isn't this.
+    var isVoice: Bool { isActive && wantsMicrophone }
 
     // MARK: Lifecycle
 
@@ -98,6 +103,7 @@ final class RealtimeAgent {
         audio?.stop()
         audio = nil
         idleTask?.cancel()
+        closeTask?.cancel()
         state = .off
         hasMicrophone = false
         wantsMicrophone = false
@@ -170,11 +176,27 @@ final class RealtimeAgent {
         }
     }
 
+    /// A session opened only to answer something typed closes once the answer is in, and
+    /// said if it is spoken: nothing is listening, so there is nothing to keep it open for.
+    /// It waits a moment first, so speech that is about to start isn't cut off.
+    private func closeSoonIfTextOnly() {
+        closeTask?.cancel()
+        guard state == .live, !wantsMicrophone else { return }
+        closeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.5))
+            guard !Task.isCancelled, let self, self.state == .live, !self.wantsMicrophone,
+                  !self.responseActive, !self.isThinking, self.queuedText.isEmpty,
+                  !self.isSpeaking, self.pendingSpeech == nil, self.speakResponseID == nil else { return }
+            self.stop()
+        }
+    }
+
     // MARK: Input
 
     /// A typed request, sent into the same conversation.
     func send(text: String) {
         bumpIdle()
+        closeTask?.cancel()
         guard state == .live else {
             queuedText.append(text)
             return
@@ -266,6 +288,7 @@ final class RealtimeAgent {
         isSpeaking = playing
         if !playing, speakResponseID == nil { saying = "" }
         bumpIdle()
+        if !playing { closeSoonIfTextOnly() }
     }
 
     // MARK: Events
@@ -374,6 +397,7 @@ final class RealtimeAgent {
             speakResponseID = nil
             if status == "failed" { speakLocally() } else { pendingSpeech = nil }
             if !isSpeaking { saying = "" }
+            closeSoonIfTextOnly()
             return
         }
 
@@ -391,6 +415,8 @@ final class RealtimeAgent {
         }
         if !calls.isEmpty {
             Task { await run(calls) }
+        } else {
+            closeSoonIfTextOnly()
         }
     }
 
@@ -424,6 +450,8 @@ final class RealtimeAgent {
         if keepGoing, chainDepth < Self.maxChain {
             chainDepth += 1
             createResponse()
+        } else {
+            closeSoonIfTextOnly()
         }
     }
 
