@@ -1,7 +1,7 @@
 import AVFoundation
 import Foundation
 
-/// Microphone in, model voice out, through one audio engine so macOS echo
+/// Microphone in, model voice out, through one audio engine so the system's echo
 /// cancellation keeps the model from hearing itself.
 /// Runs its taps and callbacks on audio threads, so it is not tied to the main actor.
 nonisolated final class RealtimeAudio: @unchecked Sendable {
@@ -49,6 +49,17 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     }
 
     private func startEngine(voiceProcessing: Bool) throws {
+        #if os(iOS)
+        // An iPhone has one audio session for the whole app: say what it is for before the
+        // engine starts, or the microphone stays silent and playback goes to the earpiece.
+        let session = AVAudioSession.sharedInstance()
+        if hasMicrophone {
+            try session.setCategory(.playAndRecord, mode: .voiceChat, options: [.defaultToSpeaker])
+        } else {
+            try session.setCategory(.playback, mode: .spokenAudio)
+        }
+        try session.setActive(true)
+        #endif
         // Build the playback path first: voice processing initialises input and output together.
         engine.attach(player)
         engine.connect(player, to: engine.mainMixerNode, format: Self.playFormat)
@@ -78,6 +89,10 @@ nonisolated final class RealtimeAudio: @unchecked Sendable {
     func stop() {
         teardown()
         setQueued(0)
+        #if os(iOS)
+        // Hand the audio back, so music that was playing can come back up.
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        #endif
     }
 
     private func teardown() {

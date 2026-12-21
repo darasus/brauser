@@ -1,4 +1,8 @@
+#if os(macOS)
 import AppKit
+#else
+import UIKit
+#endif
 import Observation
 import WebKit
 
@@ -49,6 +53,8 @@ final class Autofill {
 
     let vault = PasswordVault.shared
     private(set) var menu: AutofillMenu?
+    /// On the iPhone: the saved passwords screen is wanted (from the menu's "Passwords…").
+    var showPasswords = false
     /// "Save this password?", shown above the prompt.
     private(set) var offer: SaveOffer?
     private(set) var choice: PasskeyChoice?
@@ -61,9 +67,16 @@ final class Autofill {
     @ObservationIgnored private var observers: [NSObjectProtocol] = []
 
     init() {
-        // Sleeping or locking the screen ends the Touch ID grace period.
+        // Sleeping or locking the screen (on a phone: leaving the app) ends the grace
+        // period after Touch ID or Face ID.
+        #if os(macOS)
         let center = NSWorkspace.shared.notificationCenter
-        for name in [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification] {
+        let names = [NSWorkspace.willSleepNotification, NSWorkspace.screensDidSleepNotification, NSWorkspace.sessionDidResignActiveNotification]
+        #else
+        let center = NotificationCenter.default
+        let names = [UIApplication.didEnterBackgroundNotification, UIApplication.protectedDataWillBecomeUnavailableNotification]
+        #endif
+        for name in names {
             observers.append(center.addObserver(forName: name, object: nil, queue: .main) { _ in
                 MainActor.assumeIsolated { PasswordVault.shared.lock() }
             })

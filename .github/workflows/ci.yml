@@ -25,8 +25,13 @@ jobs:
           xcodebuild -version
       - run: brew install xcodegen
       - run: xcodegen generate
-      - name: Build and test
+      - name: Build and test the Mac app
         run: |
           set -o pipefail
           xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD \
             build test -only-testing:BrauserTests | grep -E "error|warning: |✔|✘|Test run|BUILD|TEST"
+      - name: Build the iPhone and iPad app
+        run: |
+          set -o pipefail
+          xcodebuild -project Brauser.xcodeproj -scheme BrauserMobile -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/DD build | grep -E "error|warning: |BUILD"

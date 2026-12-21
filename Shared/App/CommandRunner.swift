@@ -1,4 +1,6 @@
+#if os(macOS)
 import AppKit
+#endif
 import Foundation
 import WebKit
 
@@ -194,7 +196,9 @@ final class CommandRunner {
             return .none
 
         case .toggleFullScreen:
+            #if os(macOS)
             NSApp.keyWindow?.toggleFullScreen(nil)
+            #endif
             return .none
         case .help:
             return Outcome(card: .help)

@@ -29,14 +29,16 @@ targets:
     type: application
     platform: macOS
     sources:
-      - path: Brauser
+      # Shared is everything both apps use; Brauser is what only the Mac app has.
+      - path: Shared
         excludes:
           - "**/*.js"
-      - path: Brauser/PageControl/PageAgent.js
+      - path: Brauser
+      - path: Shared/PageControl/PageAgent.js
         buildPhase: resources
-      - path: Brauser/Passwords/Autofill.js
+      - path: Shared/Passwords/Autofill.js
         buildPhase: resources
-      - path: Brauser/Passwords/Passkeys.js
+      - path: Shared/Passwords/Passkeys.js
         buildPhase: resources
     info:
       path: Brauser/Info.plist
@@ -78,6 +80,53 @@ targets:
         PRODUCT_NAME: Brauser
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
+  # The iPhone and iPad app: the same Shared code under its own screens.
+  BrauserMobile:
+    type: application
+    platform: iOS
+    deploymentTarget: "26.0"
+    sources:
+      - path: Shared
+        excludes:
+          - "**/*.js"
+      - path: BrauserMobile
+      - path: Shared/PageControl/PageAgent.js
+        buildPhase: resources
+      - path: Shared/Passwords/Autofill.js
+        buildPhase: resources
+      - path: Shared/Passwords/Passkeys.js
+        buildPhase: resources
+    info:
+      path: BrauserMobile/Info.plist
+      properties:
+        CFBundleDisplayName: Brauser
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        # A whole number that goes up with every upload; the TestFlight job sets it.
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        UILaunchScreen: {}
+        UISupportedInterfaceOrientations:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        UISupportedInterfaceOrientations~ipad:
+          - UIInterfaceOrientationPortrait
+          - UIInterfaceOrientationPortraitUpsideDown
+          - UIInterfaceOrientationLandscapeLeft
+          - UIInterfaceOrientationLandscapeRight
+        NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio goes to the voice service only while listening is on.
+        NSFaceIDUsageDescription: Brauser asks for Face ID before it fills in or shows a saved password.
+        NSAppTransportSecurity:
+          NSAllowsArbitraryLoadsInWebContent: true
+        # Only standard encryption from the system, so no export paperwork per build.
+        ITSAppUsesNonExemptEncryption: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser.ios
+        PRODUCT_NAME: Brauser
+        TARGETED_DEVICE_FAMILY: "1,2"
+        CURRENT_PROJECT_VERSION: "1"
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        SUPPORTS_MACCATALYST: NO
   BrauserTests:
     type: bundle.unit-test
     platform: macOS
@@ -89,6 +138,14 @@ targets:
         PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser.tests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  BrauserMobile:
+    build:
+      targets:
+        BrauserMobile: all
+    run:
+      config: Debug
+    archive:
+      config: Release
   Brauser:
     build:
       targets:

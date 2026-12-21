@@ -7,9 +7,9 @@ struct TabsSidebar: View {
     /// The frame's colour under the list (a site's theme colour), to pick readable text.
     let tint: Color?
 
-    static let defaultWidth: CGFloat = 236
+    static let defaultWidth = TabsList.defaultWidth
     /// How narrow and how wide the list can be dragged.
-    static let widths: ClosedRange<CGFloat> = 170...460
+    static let widths = TabsList.widths
     /// The page keeps at least this much of the window, enough for the input.
     static let pageMinimum: CGFloat = 620
     /// The width to lay out with.
@@ -58,8 +58,7 @@ struct TabsSidebar: View {
                             if let url = tab.page.url {
                                 Divider()
                                 Button("Copy Link") {
-                                    NSPasteboard.general.clearContents()
-                                    NSPasteboard.general.setString(url.absoluteString, forType: .string)
+                                    Clipboard.copy(url.absoluteString)
                                 }
                             }
                         }

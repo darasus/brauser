@@ -21,11 +21,25 @@ xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD 
 open build/DD/Build/Products/Debug/Brauser.app
 ```
 
-Needs macOS 26+, Xcode 26+ and an OpenAI API key. The first time you start voice it asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
+Needs macOS 26+ (iOS 26+ for the iPhone app), Xcode 26+ and an OpenAI API key. The first time you start voice it asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
 
 Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
 
 Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) to go full screen; `--args -startFullScreen YES` opens it that way.
+
+## On the iPhone and iPad
+
+```bash
+xcodebuild -project Brauser.xcodeproj -scheme BrauserMobile -destination 'generic/platform=iOS Simulator' -derivedDataPath build/DD build
+```
+
+Or pick the **BrauserMobile** scheme in Xcode and run it on a simulator or a device. It is the same
+browser under a phone's screens: the page edge to edge, a glass input bar at the bottom with the
+voice button beside it, and a small pill with the site's name while you read. Tap the input to type;
+a row above it has **Tabs**, **New Tab** and **More** (back, forward, reload, copy link, passwords,
+the OpenAI key, help). Tabs open as a sheet: tap one to go to it, swipe to close it. Saved passwords
+and passkeys work as on the Mac, behind Face ID. The iOS Simulator has no Secure Enclave, so there
+the vault key is an ordinary file.
 
 ## Use
 
@@ -103,7 +117,18 @@ The workflow reads these repository secrets:
 | `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | The Apple account that notarizes the app |
 | `SPARKLE_PRIVATE_KEY` | The key updates are signed with; its public half is `SPARKLE_PUBLIC_KEY` in `project.yml` |
 
-Without the signing secrets the build is signed ad hoc: it runs, but it is not notarized and cannot
+The same tag also sends the iPhone and iPad app to TestFlight (`scripts/testflight.sh`), when
+these three secrets exist; without them that job is skipped:
+
+| Secret | What it is |
+|---|---|
+| `ASC_KEY_ID`, `ASC_ISSUER_ID` | An App Store Connect API key's ID and issuer ID (Users and Access › Integrations) |
+| `ASC_KEY_P8` | The contents of that key's `.p8` file |
+
+Xcode signs with that key, so there is no certificate to export. The app has to exist in App Store
+Connect first, with the bundle identifier `com.darasus.brauser.ios`: an upload cannot create it.
+
+Without the signing secrets the Mac build is signed ad hoc: it runs, but it is not notarized and cannot
 update itself. Without `SPARKLE_PRIVATE_KEY` no `appcast.xml` is published, so installed copies find
 nothing.
 
@@ -115,17 +140,24 @@ only accepts an update with the same identifier, signed with the same key.
 
 ## Layout
 
+The Mac app and the iPhone and iPad app are two targets in one project. `Shared` is compiled
+into both; each app's own folder holds only its screens.
+
 ```
-Brauser/App          BrauserApp, RootView (Arc-style frame), AppModel (prompt state), CommandRunner, Updates (Sparkle)
-Brauser/Browser      tabs (WebPage per tab), TabsSidebar (the list of tabs), URL resolution for spoken site names
-Brauser/Prompt       GlassPrompt (the one capsule, the voice button beside it, action chips), CardView (summary / confirm / help / API key)
-Brauser/Realtime     RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
-Brauser/Voice        Speaker (Mac voice fallback)
-Brauser/Intent       BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
-Brauser/PageControl  PageAgent.js (runs in its own content world), PageBridge
-Brauser/StartPage    mesh-gradient start page
-Brauser/Passwords    PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
-BrauserTests         FastMatcher, URLResolver, fallback, tool schema, vault, site matching, WebAuthn tests
+Shared/App           AppModel (prompt state, typed commands, voice), CommandRunner
+Shared/Browser       tabs (WebPage per tab), URL resolution for spoken site names
+Shared/Prompt        PromptPieces (what the input shows, the voice button, chips, the fade under it), CardView (summary / confirm / help / API key)
+Shared/Realtime      RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
+Shared/Voice         Speaker (system voice fallback)
+Shared/Intent        BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
+Shared/PageControl   PageAgent.js (runs in its own content world), PageBridge
+Shared/StartPage     mesh-gradient start page
+Shared/Passwords     PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
+Shared/Platform.swift  the few calls that differ between the Mac and the iPhone (clipboard, images)
+
+Brauser/             macOS only: BrauserApp (menus), RootView (Arc-style frame), GlassPrompt (the capsule), TabsSidebar, Updates (Sparkle)
+BrauserMobile/       iOS only: MobileRootView (page and start page), MobilePrompt (the bottom bar), MobileSheets (tabs, passwords)
+BrauserTests         FastMatcher, URLResolver, fallback, tool schema, vault, site matching, WebAuthn tests (run in the Mac app)
 ```
 
 The Xcode project is generated from `project.yml` and isn't committed.

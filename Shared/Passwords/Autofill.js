@@ -67,9 +67,14 @@
     return others.length <= 2 && userWords.test(hint(el) + ' ' + el.type) ? 'username' : null;
   };
 
+  // Where a field is on screen. A page that is zoomed in (iOS zooms to a field that gets
+  // focus; a pinch does the same anywhere) shows only part of itself, larger: the visual
+  // viewport says which part and how much larger.
   const rectOf = (el) => {
     const r = el.getBoundingClientRect();
-    return { x: r.left, y: r.top, w: r.width, h: r.height };
+    const vv = window.visualViewport;
+    const scale = vv ? vv.scale : 1, left = vv ? vv.offsetLeft : 0, top = vv ? vv.offsetTop : 0;
+    return { x: (r.left - left) * scale, y: (r.top - top) * scale, w: r.width * scale, h: r.height * scale };
   };
 
   const report = (el) => {
@@ -109,6 +114,10 @@
   };
   addEventListener('scroll', follow, true);
   addEventListener('resize', follow, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener('resize', follow);
+    window.visualViewport.addEventListener('scroll', follow);
+  }
 
   document.addEventListener('keydown', (e) => {
     if (!active || e.target !== active || !menuOpen) return;

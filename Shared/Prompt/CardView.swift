@@ -51,7 +51,7 @@ struct CardView: View {
                     helpRow("Page", "“scroll to the reviews”, “zoom in”, “pause the video”, “show numbers”")
                     helpRow("Tabs", "“open wikipedia in a new tab”, “back to the github tab”")
                 }
-                Text("It acts silently and only speaks when you ask it something. The microphone button or ⌥ Space starts and stops listening · ⌘ L to type · Esc to stop.")
+                Text(Self.howToStart)
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                 HStack {
@@ -71,6 +71,14 @@ struct CardView: View {
             }
         }
         .padding(20)
+    }
+
+    private static var howToStart: String {
+        #if os(macOS)
+        "It acts silently and only speaks when you ask it something. The microphone button or ⌥ Space starts and stops listening · ⌘ L to type · Esc to stop."
+        #else
+        "It acts silently and only speaks when you ask it something. The microphone button starts listening, and the red stop button ends it."
+        #endif
     }
 
     private func header(_ text: String, systemImage: String) -> some View {
@@ -97,7 +105,7 @@ private struct APIKeyForm: View {
         VStack(alignment: .leading, spacing: 12) {
             Label("Connect OpenAI voice", systemImage: "key.fill")
                 .font(.system(size: 15, weight: .semibold))
-            Text("Paste an OpenAI API key. It's stored privately on this Mac and only sent to OpenAI.")
+            Text("Paste an OpenAI API key. It's stored privately on this \(Device.name) and only sent to OpenAI.")
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
             SecureField("sk-…", text: $key)

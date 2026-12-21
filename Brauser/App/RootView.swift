@@ -94,18 +94,7 @@ struct RootView: View {
             }
             #endif
         }
-        .onChange(of: model.browser.active.page.url) { _, _ in
-            model.runner.pageChanged()
-            model.browser.active.labelsShown = false
-            model.browser.active.isScrolledDown = false
-            model.sendPageContext()
-            Autofill.shared.tabChanged()
-        }
-        .onChange(of: model.browser.active.page.title) { _, _ in model.sendPageContext() }
-        .onChange(of: model.browser.active.id) { _, _ in
-            model.sendPageContext()
-            Autofill.shared.tabChanged()
-        }
+        .followsPages(model)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.id)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.isBlank)
     }
@@ -135,33 +124,6 @@ extension RootView {
     }
 }
 #endif
-
-/// A soft edge at the bottom of the page: the page blurs and fades out under the input.
-/// The blur grows in towards the bottom, like iOS's scroll edge effect.
-private struct BottomFade: View {
-    var compact: Bool
-    /// The page's own colour down there, so the fade belongs to the page.
-    var color: PageColor?
-
-    var body: some View {
-        let tint = color.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? .white
-        ZStack {
-            Rectangle()
-                .fill(.ultraThinMaterial)
-                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.6), location: 0.5),
-                                             .init(color: .black, location: 1)],
-                                     startPoint: .top, endPoint: .bottom))
-            LinearGradient(stops: [.init(color: tint.opacity(0), location: 0), .init(color: tint.opacity(0.5), location: 0.5),
-                                   .init(color: tint.opacity(0.9), location: 1)],
-                           startPoint: .top, endPoint: .bottom)
-        }
-        .environment(\.colorScheme, color?.isDark == true ? .dark : .light)
-        .frame(height: compact ? 92 : 136)
-        .allowsHitTesting(false)
-        .animation(.promptReshape, value: compact)
-        .animation(.easeInOut(duration: 0.35), value: color)
-    }
-}
 
 /// The border around the page. It takes the site's theme colour when there is one,
 /// otherwise Brauser's own gradient. Dragging it moves the window.

@@ -1,5 +1,5 @@
-import AppKit
 import Foundation
+import SwiftUI
 import Observation
 import WebKit
 
@@ -34,7 +34,7 @@ final class Tab: Identifiable {
         for _ in 0..<30 {
             if let view = Mirror(reflecting: page).descendant("$__lazy_storage_$_backingWebView") as? WKWebView {
                 if view.obscuredContentInsets.bottom != height {
-                    view.obscuredContentInsets = NSEdgeInsets(top: 0, left: 0, bottom: height, right: 0)
+                    view.obscuredContentInsets = .init(top: 0, left: 0, bottom: height, right: 0)
                 }
                 return
             }
