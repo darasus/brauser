@@ -1,165 +1,107 @@
 import Foundation
-import SwiftUI
 import Observation
 import WebKit
 
-/// One tab: a WebKit page. Brauser shows only the active one, full screen.
-@Observable
-final class Tab: Identifiable {
-    let id = UUID()
-    let page: WebPage
-    var labelsShown = false
-    /// The password manager's state for this tab.
-    let autofill = PageAutofill()
-    /// Scrolled down to read: the input shrinks out of the way.
-    var isScrolledDown = false
-    /// The site's icon, for the list of tabs.
-    var iconURL: URL?
-    /// The page's colour at the bottom of what's showing (the fade under the input takes it).
-    var bottomColor: PageColor?
-    @ObservationIgnored private let events = PageEvents()
-    @ObservationIgnored private let navigation = PageNavigation()
-    @ObservationIgnored private let downloads: Downloads
-    /// WebKit holds its delegate weakly, so the tab keeps this one.
-    @ObservationIgnored private var catcher: DownloadCatcher?
-
-    init(downloads: Downloads = .shared) {
-        self.downloads = downloads
-        page = WebPage(configuration: PageBridge.makeConfiguration(autofill: autofill, events: events),
-                       navigationDecider: navigation)
-        autofill.tab = self
-        events.tab = self
-        navigation.tab = self
-    }
-
-    /// The web view inside `page`, once it exists.
-    ///
-    /// `WebPage` has no public way to it, so this reads the stored property by reflection. If a
-    /// WebKit update renames it, pages end under the input again and downloads stop working
-    /// (`DownloadTests` notices); nothing else breaks.
-    var webView: WKWebView? {
-        Mirror(reflecting: page).descendant("$__lazy_storage_$_backingWebView") as? WKWebView
-    }
-
-    /// Puts Brauser in line for this tab's downloads (see `DownloadCatcher`).
-    func catchDownloads() {
-        guard catcher == nil, let webView, let original = webView.navigationDelegate as? NSObject else { return }
-        let catcher = DownloadCatcher(original: original, downloads: downloads)
-        self.catcher = catcher
-        webView.navigationDelegate = catcher
-    }
-
-    /// Leaves room under the page for the input: the page still runs beneath it, but its end
-    /// (a site's footer) scrolls clear of it, as under Safari's toolbar.
-    func reserveBottomSpace(_ height: CGFloat) async {
-        for _ in 0..<30 {
-            if let view = webView {
-                if view.obscuredContentInsets.bottom != height {
-                    view.obscuredContentInsets = .init(top: 0, left: 0, bottom: height, right: 0)
-                }
-                return
-            }
-            try? await Task.sleep(for: .milliseconds(100))
-        }
-    }
-
-    var isBlank: Bool { page.url == nil || page.url?.absoluteString == "about:blank" }
-
-    var displayTitle: String {
-        if isBlank { return "New tab" }
-        if !page.title.isEmpty { return page.title }
-        return page.url?.host() ?? "Loading…"
-    }
-
-    var host: String {
-        guard let host = page.url?.host() else { return "" }
-        return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-}
-
+/// The tabs of one window. Only the active one is on screen.
 @Observable
 final class BrowserModel {
-    private(set) var tabs: [Tab] = [Tab()]
+    private(set) var tabs: [Tab] = []
     private(set) var activeIndex = 0
+
+    /// Shows a short message in the bar.
+    @ObservationIgnored var onStatus: (String) -> Void = { _ in }
+
+    init() { tabs = [Tab(browser: self)] }
 
     var active: Tab { tabs[activeIndex] }
 
-    func load(_ url: URL) {
-        _ = active.page.load(URLRequest(url: url))
-    }
+    func say(_ message: String) { onStatus(message) }
 
-    var canGoBack: Bool { !active.page.backForwardList.backList.isEmpty }
-    var canGoForward: Bool { !active.page.backForwardList.forwardList.isEmpty }
+    // MARK: Opening
 
-    func back() -> Bool {
-        guard let item = active.page.backForwardList.backList.last else { return false }
-        _ = active.page.load(item)
-        return true
-    }
-
-    func forward() -> Bool {
-        guard let item = active.page.backForwardList.forwardList.first else { return false }
-        _ = active.page.load(item)
-        return true
-    }
-
-    func reload() { _ = active.page.reload() }
-    func stop() { active.page.stopLoading() }
-
-    /// Leaves the current site for the start page by opening a fresh tab in its place.
-    func goHome() {
-        tabs[activeIndex] = Tab()
+    /// An empty tab after the active one.
+    @discardableResult
+    func newTab() -> Tab {
+        let tab = Tab(browser: self)
+        insert(tab, inFront: true)
+        return tab
     }
 
     @discardableResult
-    func newTab(_ url: URL? = nil) -> Tab {
-        let tab = Tab()
-        tabs.insert(tab, at: activeIndex + 1)
-        activeIndex += 1
-        if let url { _ = tab.page.load(URLRequest(url: url)) }
+    func open(_ url: URL, inFront: Bool = true, typed: Bool = false) -> Tab {
+        let tab = Tab(browser: self)
+        insert(tab, inFront: inFront)
+        tab.load(url, typed: typed)
         return tab
     }
+
+    /// Opens a link in a tab of its own. Links opened one after another from the same page
+    /// line up in the order they were clicked.
+    @discardableResult
+    func open(_ request: URLRequest, inFront: Bool, from opener: Tab? = nil) -> Tab {
+        let tab = Tab(browser: self)
+        tab.opener = opener
+        insert(tab, inFront: inFront)
+        tab.load(request)
+        return tab
+    }
+
+    /// A window a page opened, as a tab beside it.
+    func openPopup(from opener: Tab, configuration: WKWebViewConfiguration) -> Tab {
+        let tab = Tab(browser: self)
+        tab.opener = opener
+        tab.makePage(configuration: configuration)
+        insert(tab, inFront: true)
+        return tab
+    }
+
+    private func insert(_ tab: Tab, inFront: Bool) {
+        var index = activeIndex + 1
+        if let opener = tab.opener, let start = tabs.firstIndex(where: { $0.id == opener.id }) {
+            index = start + 1
+            while !inFront, index < tabs.count, tabs[index].opener?.id == opener.id { index += 1 }
+        }
+        tabs.insert(tab, at: min(index, tabs.count))
+        if inFront { activeIndex = min(index, tabs.count - 1) } else if index <= activeIndex { activeIndex += 1 }
+    }
+
+    // MARK: Closing
 
     func closeActiveTab() { close(active) }
 
     /// Closes a tab. The last one is replaced by a fresh start page.
     func close(_ tab: Tab) {
         guard let index = tabs.firstIndex(where: { $0.id == tab.id }) else { return }
-        if tabs.count == 1 {
-            tabs = [Tab()]
-            activeIndex = 0
-            return
-        }
+        let wasActive = index == activeIndex
+        let opener = tab.opener
         tabs.remove(at: index)
-        if index < activeIndex {
-            activeIndex -= 1
-        } else {
-            activeIndex = min(activeIndex, tabs.count - 1)
-        }
+        if tabs.isEmpty { tabs = [Tab(browser: self)] }
+        if index < activeIndex { activeIndex -= 1 }
+        activeIndex = min(activeIndex, tabs.count - 1)
+        // Back to the page that opened it, if that is still here.
+        if wasActive, let opener, let back = tabs.firstIndex(where: { $0.id == opener.id }) { activeIndex = back }
+        tab.close()
     }
 
     func closeAll(except tab: Tab) {
         guard tabs.contains(where: { $0.id == tab.id }) else { return }
+        let others = tabs.filter { $0.id != tab.id }
         tabs = [tab]
         activeIndex = 0
+        others.forEach { $0.close() }
     }
+
+    // MARK: Switching
 
     func select(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         activeIndex = index
     }
 
+    func select(_ tab: Tab) {
+        if let index = tabs.firstIndex(where: { $0.id == tab.id }) { select(index) }
+    }
+
     func nextTab() { select((activeIndex + 1) % tabs.count) }
     func previousTab() { select((activeIndex - 1 + tabs.count) % tabs.count) }
-
-    /// Finds a tab by spoken name: matches its host or title.
-    func tabIndex(matching name: String) -> Int? {
-        let query = URLResolver.cleanSpoken(name).replacingOccurrences(of: " ", with: "")
-        guard !query.isEmpty else { return nil }
-        return tabs.firstIndex { tab in
-            let host = tab.host.lowercased().replacingOccurrences(of: " ", with: "")
-            let title = tab.displayTitle.lowercased().replacingOccurrences(of: " ", with: "")
-            return host.contains(query) || title.contains(query)
-        }
-    }
 }

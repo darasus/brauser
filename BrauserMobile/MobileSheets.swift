@@ -63,17 +63,10 @@ private struct TabIcon: View {
     var body: some View {
         if tab.isBlank {
             Image(systemName: "sparkles")
-        } else if tab.page.isLoading {
+        } else if tab.isLoading {
             ProgressView().controlSize(.small)
         } else {
-            AsyncImage(url: tab.iconURL) { phase in
-                if let image = phase.image {
-                    image.resizable().interpolation(.high).scaledToFit()
-                } else {
-                    Image(systemName: "globe")
-                }
-            }
-            .clipShape(.rect(cornerRadius: 5, style: .continuous))
+            SiteIcon(url: tab.iconURL)
         }
     }
 }

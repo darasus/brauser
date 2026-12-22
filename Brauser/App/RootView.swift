@@ -16,7 +16,7 @@ struct RootView: View {
     var body: some View {
         ZStack(alignment: .bottom) {
             let tab = model.browser.active
-            let tint = tab.isBlank ? nil : tab.page.themeColor
+            let tint = tab.isBlank ? nil : tab.themeColor
             // The list of tabs takes this much from the page's left side.
             // Never so wide that the page has no room for the input.
             let widest = max(TabsSidebar.widths.lowerBound, windowWidth - TabsSidebar.pageMinimum)
@@ -39,13 +39,15 @@ struct RootView: View {
             Group {
                 if tab.isBlank {
                     StartPage(model: model)
-                } else {
-                    WebView(tab.page)
-                        .webViewBackForwardNavigationGestures(.enabled)
-                        .webViewMagnificationGestures(.enabled)
-                        // The page blurs and fades into its own colour under the input, as in Safari on iPhone.
+                } else if let page = tab.webView {
+                    PageView(webView: page, bottomSpace: Self.bottomSpace)
+                        // The page blurs and fades into its own colour under the bar, as in Safari on iPhone.
                         .overlay(alignment: .bottom) { BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor) }
-                        .task(id: tab.id) { await tab.reserveBottomSpace(Self.bottomSpace) }
+                        .overlay {
+                            if let problem = tab.problem {
+                                PageProblemView(problem: problem, tab: tab).transition(.opacity)
+                            }
+                        }
                 }
             }
             .id(tab.id)
@@ -65,7 +67,7 @@ struct RootView: View {
             .zIndex(2)
 
             // Centred over the page, not the window.
-            GlassPrompt(model: model)
+            AddressBar(model: model)
                 .padding(.bottom, 28 + Self.inset)
                 .padding(.leading, side)
                 .zIndex(3)
@@ -85,8 +87,6 @@ struct RootView: View {
         .background(WindowConfigurator())
         .onExitCommand { model.cancel() }
         .onAppear { [model] in
-            // `-autoListen YES` starts listening at launch (handy for testing).
-            if UserDefaults.standard.bool(forKey: "autoListen") { model.startLive(microphone: true) }
             #if DEBUG
             // `-selfTestURL https://…` loads a page and logs what the password manager sees on it.
             if let url = UserDefaults.standard.string(forKey: "selfTestURL").flatMap(URL.init(string:)) {
@@ -104,18 +104,17 @@ struct RootView: View {
 extension RootView {
     static func selfTest(_ url: URL, model: AppModel) async {
         try? await Task.sleep(for: .seconds(2))
-        model.browser.load(url)
+        model.browser.active.load(url)
         try? await Task.sleep(for: .seconds(5))
-        let page = model.browser.active.page
-        let fields = try? await page.callJavaScript(
-            "return JSON.stringify(window.__brauserPasswords ? window.__brauserPasswords.probe() : 'no autofill script')",
-            contentWorld: PageBridge.world
+        let tab = model.browser.active
+        let fields = try? await tab.run(
+            "return JSON.stringify(window.__brauserPasswords ? window.__brauserPasswords.probe() : 'no autofill script')"
         )
         NSLog("Brauser self-test \(url.absoluteString): fields \(String(describing: fields))")
         // `-selfTestJS "…"`: runs this (it may `await`) on the page, in the page's world, and logs what it returns.
         if let script = UserDefaults.standard.string(forKey: "selfTestJS") {
             let value: Any?
-            do { value = try await page.callJavaScript(script) } catch { value = "error: \(error)" }
+            do { value = try await tab.run(script, in: .page) } catch { value = "error: \(error)" }
             NSLog("Brauser self-test JS: \(String(describing: value))")
         }
         try? await Task.sleep(for: .seconds(2))

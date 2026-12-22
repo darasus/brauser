@@ -64,15 +64,6 @@ enum Device {
             #endif
         }
     }()
-
-    /// Re-encodes an image the page exported as a JPEG, smaller to send.
-    static func jpeg(from data: Data, quality: CGFloat = 0.7) -> Data? {
-        #if os(macOS)
-        NSBitmapImageRep(data: data)?.representation(using: .jpeg, properties: [.compressionFactor: quality])
-        #else
-        UIImage(data: data)?.jpegData(compressionQuality: quality)
-        #endif
-    }
 }
 
 /// The Mac's list of tabs: how wide it starts and how far it can be dragged.
