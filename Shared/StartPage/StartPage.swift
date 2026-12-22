@@ -1,49 +1,57 @@
 import SwiftUI
 
-/// What a blank tab shows: slowly moving color under glass, and a few things to try.
+/// What a blank tab shows: slowly moving colour and the sites used most.
 struct StartPage: View {
     let model: AppModel
 
-    private let suggestions = [
-        ("Open Wikipedia", "book.closed"),
-        ("Search for the weather today", "cloud.sun"),
-        ("Search YouTube for lofi beats", "play.rectangle"),
-        ("What can I say?", "sparkles"),
-    ]
-
     var body: some View {
         ZStack {
-            AnimatedBackdrop()
-            VStack(spacing: 28) {
-                Text("Where to?")
-                    .font(.system(size: 64, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
-                GlassEffectContainer(spacing: 10) {
-                    HStack(spacing: 10) {
-                        ForEach(suggestions, id: \.0) { title, icon in
-                            Button {
-                                Task { await model.handle(title) }
-                            } label: {
-                                Label(title, systemImage: icon)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
+            if model.isPrivate {
+                Color(white: 0.09).ignoresSafeArea()
+                VStack(spacing: 12) {
+                    Image(systemName: "eyeglasses").font(.system(size: 40, weight: .medium))
+                    Text("Private Window").font(.system(size: 34, weight: .semibold, design: .rounded))
+                    Text("Brauser forgets the pages, searches and sign-ins of this window when you close it. Sites and your network still see your visits.")
+                        .font(.system(size: 14))
+                        .foregroundStyle(.white.opacity(0.65))
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: 400)
                 }
+                .foregroundStyle(.white.opacity(0.9))
+                .padding(.horizontal, 24)
+                .offset(y: -40)
+            } else {
+                AnimatedBackdrop()
+                VStack(spacing: 40) {
+                    Text("Where to?")
+                        .font(.system(size: 56, weight: .semibold, design: .rounded))
+                        .foregroundStyle(.white.opacity(0.92))
+                        .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
+                    SiteTiles(model: model, columns: columns)
+                    #if os(macOS)
+                    if DevMode.shared.isOn { LocalServerTiles(model: model) }
+                    #endif
+                }
+                .offset(y: -40)
             }
-            .offset(y: -40)
         }
+    }
+
+    private var columns: Int {
+        #if os(macOS)
+        6
+        #else
+        UIDevice.current.userInterfaceIdiom == .pad ? 6 : 3
+        #endif
     }
 }
 
 /// A slow mesh gradient, so the glass has something to refract.
 struct AnimatedBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
     var body: some View {
-        TimelineView(.animation(minimumInterval: 1 / 30)) { context in
+        TimelineView(.animation(minimumInterval: 1 / 30, paused: reduceMotion)) { context in
             let t = context.date.timeIntervalSinceReferenceDate
             MeshGradient(
                 width: 3, height: 3,

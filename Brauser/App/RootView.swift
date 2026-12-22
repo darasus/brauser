@@ -1,7 +1,7 @@
 import SwiftUI
 import WebKit
 
-/// The page, inset in a coloured frame like Arc, with the glass prompt floating over it.
+/// The page, inset in a coloured frame like Arc, with the glass address bar floating over it.
 struct RootView: View {
     @Bindable var model: AppModel
 
@@ -10,13 +10,20 @@ struct RootView: View {
     static let cornerRadius: CGFloat = 12
     /// Room kept free under the end of a page, so a site's footer clears the input.
     static let bottomSpace: CGFloat = 84
+    /// What the bar needs with its longest list open.
+    static let barRoom: CGFloat = 450
 
     @State private var windowWidth: CGFloat = 1200
+    @State private var windowHeight: CGFloat = 800
+    @State private var pageSize = CGSize.zero
+    /// The hidden list of tabs, out for a moment because the pointer went to the window's edge.
+    @State private var isPeeking = false
+    @State private var peekTask: Task<Void, Never>?
 
     var body: some View {
         ZStack(alignment: .bottom) {
             let tab = model.browser.active
-            let tint = tab.isBlank ? nil : tab.page.themeColor
+            let tint = model.isPrivate ? Color(white: 0.13) : tab.isBlank ? nil : tab.themeColor
             // The list of tabs takes this much from the page's left side.
             // Never so wide that the page has no room for the input.
             let widest = max(TabsSidebar.widths.lowerBound, windowWidth - TabsSidebar.pageMinimum)
@@ -39,13 +46,20 @@ struct RootView: View {
             Group {
                 if tab.isBlank {
                     StartPage(model: model)
-                } else {
-                    WebView(tab.page)
-                        .webViewBackForwardNavigationGestures(.enabled)
-                        .webViewMagnificationGestures(.enabled)
-                        // The page blurs and fades into its own colour under the input, as in Safari on iPhone.
-                        .overlay(alignment: .bottom) { BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor) }
-                        .task(id: tab.id) { await tab.reserveBottomSpace(Self.bottomSpace) }
+                } else if let page = tab.webView {
+                    PageView(webView: page, bottomSpace: Self.bottomSpace)
+                        // The page blurs and fades into its own colour under the bar, as in Safari on iPhone.
+                        .overlay(alignment: .bottom) {
+                            BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor)
+                                .padding(.leading, tab.dock.leading)
+                                .padding(.trailing, tab.dock.trailing)
+                                .padding(.bottom, tab.dock.bottom)
+                        }
+                        .overlay {
+                            if let problem = tab.problem {
+                                PageProblemView(problem: problem, tab: tab).transition(.opacity)
+                            }
+                        }
                 }
             }
             .id(tab.id)
@@ -59,15 +73,24 @@ struct RootView: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
             // Saved passwords and passkeys under the sign-in field that has focus.
             .overlay(alignment: .topLeading) { AutofillMenuView(tabID: tab.id) }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
+            // As a phone or tablet shows it: that size, or as much of it as fits.
+            .frame(maxWidth: tab.device?.size.width ?? .infinity, maxHeight: tab.device?.size.height ?? .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if let device = tab.device { DevicePill(tab: tab, device: device, size: pageSize).padding(6) }
+            }
             .padding(Self.inset)
             .padding(.leading, side)
             .ignoresSafeArea()
             .zIndex(2)
 
             // Centred over the page, not the window.
-            GlassPrompt(model: model)
-                .padding(.bottom, 28 + Self.inset)
-                .padding(.leading, side)
+            AddressBar(model: model)
+                // Above the docked inspector, but never so high that its list leaves the window.
+                .padding(.bottom, 28 + Self.inset + min(tab.dock.bottom, max(0, windowHeight - Self.barRoom)))
+                .padding(.leading, side + tab.dock.leading)
+                .padding(.trailing, tab.dock.trailing)
                 .zIndex(3)
 
             if model.showsTabs {
@@ -78,15 +101,22 @@ struct RootView: View {
                     .ignoresSafeArea()
                     .transition(.identity)
                     .zIndex(4)
+            } else {
+                peek(tint: tint, width: listWidth).zIndex(5)
+            }
+
+            if let section = model.library {
+                library(section).zIndex(6)
             }
         }
-        .frame(minWidth: 860, minHeight: 560)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
-        .background(WindowConfigurator())
+        .frame(minWidth: Windows.minimum.width, minHeight: Windows.minimum.height)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { windowWidth = $0.width; windowHeight = $0.height }
+        .onChange(of: model.browser.active.displayTitle, initial: true) { _, title in
+            // For the Window menu and Mission Control; the window itself shows no title.
+            Windows.shared.window(of: model)?.title = title
+        }
         .onExitCommand { model.cancel() }
         .onAppear { [model] in
-            // `-autoListen YES` starts listening at launch (handy for testing).
-            if UserDefaults.standard.bool(forKey: "autoListen") { model.startLive(microphone: true) }
             #if DEBUG
             // `-selfTestURL https://…` loads a page and logs what the password manager sees on it.
             if let url = UserDefaults.standard.string(forKey: "selfTestURL").flatMap(URL.init(string:)) {
@@ -97,6 +127,68 @@ struct RootView: View {
         .followsPages(model)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.id)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.isBlank)
+        .animation(.snappy(duration: 0.24), value: model.library)
+        .animation(.snappy(duration: 0.22), value: isPeeking)
+    }
+
+    /// The tabs while the list is hidden: move the pointer to the window's left edge.
+    @ViewBuilder
+    private func peek(tint: Color?, width: CGFloat) -> some View {
+        ZStack(alignment: .topLeading) {
+            Color.clear
+                .frame(width: Self.inset)
+                .frame(maxHeight: .infinity)
+                .contentShape(.rect)
+                .onHover { hover($0) }
+            if isPeeking {
+                TabsSidebar(model: model, tint: tint, width: width)
+                    .padding(.trailing, Self.inset)
+                    .frame(maxHeight: .infinity, alignment: .top)
+                    .background(WindowFrame(tint: tint))
+                    .clipShape(.rect(cornerRadius: Self.cornerRadius, style: .continuous))
+                    .overlay {
+                        RoundedRectangle(cornerRadius: Self.cornerRadius, style: .continuous)
+                            .strokeBorder(.white.opacity(0.16), lineWidth: 1)
+                            .allowsHitTesting(false)
+                    }
+                    .shadow(color: .black.opacity(0.35), radius: 24, x: 4, y: 6)
+                    .padding(Self.inset)
+                    .contentShape(.rect)
+                    .onHover { hover($0) }
+                    .transition(.move(edge: .leading).combined(with: .opacity))
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .ignoresSafeArea()
+    }
+
+    /// Opens after a moment, so crossing the edge on the way elsewhere does nothing, and stays
+    /// a moment longer than the pointer.
+    private func hover(_ inside: Bool) {
+        peekTask?.cancel()
+        guard inside != isPeeking else { return }
+        peekTask = Task {
+            try? await Task.sleep(for: .milliseconds(inside ? 90 : 280))
+            if !Task.isCancelled { isPeeking = inside }
+        }
+    }
+
+    /// History and bookmarks, over a dimmed page.
+    private func library(_ section: LibrarySection) -> some View {
+        ZStack {
+            Color.black.opacity(0.28)
+                .ignoresSafeArea()
+                .onTapGesture { model.library = nil }
+            LibraryView(model: model, section: Binding(get: { model.library ?? section }, set: { model.library = $0 })) { model.library = nil }
+                .frame(maxWidth: 720, maxHeight: 620)
+                .background(.regularMaterial, in: .rect(cornerRadius: 22, style: .continuous))
+                .clipShape(.rect(cornerRadius: 22, style: .continuous))
+                .overlay { RoundedRectangle(cornerRadius: 22, style: .continuous).strokeBorder(.white.opacity(0.18), lineWidth: 1) }
+                .shadow(color: .black.opacity(0.35), radius: 40, y: 14)
+                .padding(40)
+                .transition(.scale(0.97).combined(with: .opacity))
+        }
+        .transition(.opacity)
     }
 }
 
@@ -104,19 +196,24 @@ struct RootView: View {
 extension RootView {
     static func selfTest(_ url: URL, model: AppModel) async {
         try? await Task.sleep(for: .seconds(2))
-        model.browser.load(url)
+        model.browser.active.load(url)
         try? await Task.sleep(for: .seconds(5))
-        let page = model.browser.active.page
-        let fields = try? await page.callJavaScript(
-            "return JSON.stringify(window.__brauserPasswords ? window.__brauserPasswords.probe() : 'no autofill script')",
-            contentWorld: PageBridge.world
+        let tab = model.browser.active
+        let fields = try? await tab.run(
+            "return JSON.stringify(window.__brauserPasswords ? window.__brauserPasswords.probe() : 'no autofill script')"
         )
         NSLog("Brauser self-test \(url.absoluteString): fields \(String(describing: fields))")
         // `-selfTestJS "…"`: runs this (it may `await`) on the page, in the page's world, and logs what it returns.
         if let script = UserDefaults.standard.string(forKey: "selfTestJS") {
             let value: Any?
-            do { value = try await page.callJavaScript(script) } catch { value = "error: \(error)" }
+            do { value = try await tab.run(script, in: .page) } catch { value = "error: \(error)" }
             NSLog("Brauser self-test JS: \(String(describing: value))")
+        }
+        // `-selfTestAction inspector`: runs one of the bar's actions and logs what it did to the page.
+        if let action = UserDefaults.standard.string(forKey: "selfTestAction").flatMap(BrowserAction.init) {
+            model.perform(action)
+            try? await Task.sleep(for: .seconds(3))
+            NSLog("Brauser self-test action \(action.rawValue): inspector \(Inspector.isVisible(tab)), dock \(tab.dock), page \(String(describing: tab.webView?.frame))")
         }
         try? await Task.sleep(for: .seconds(2))
         let vault = PasswordVault.shared
@@ -127,7 +224,7 @@ extension RootView {
 
 /// The border around the page. It takes the site's theme colour when there is one,
 /// otherwise Brauser's own gradient. Dragging it moves the window.
-private struct WindowFrame: View {
+struct WindowFrame: View {
     let tint: Color?
 
     var body: some View {
@@ -149,50 +246,5 @@ private struct WindowFrame: View {
         }
         .animation(.easeInOut(duration: 0.4), value: tint)
         .gesture(WindowDragGesture())
-    }
-}
-
-/// Makes the window edge-to-edge and hides the traffic lights.
-private struct WindowConfigurator: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView { ConfiguringView() }
-    func updateNSView(_ nsView: NSView, context: Context) {}
-
-    final class ConfiguringView: NSView {
-        private var configured = false
-        private var observers: [NSObjectProtocol] = []
-
-        override func viewDidMoveToWindow() {
-            super.viewDidMoveToWindow()
-            guard let window, !configured else { return }
-            configured = true
-            window.titlebarAppearsTransparent = true
-            window.titleVisibility = .hidden
-            window.styleMask.insert(.fullSizeContentView)
-            window.collectionBehavior.insert(.fullScreenPrimary)
-            hideTrafficLights(window)
-
-            // AppKit brings the buttons back around full screen changes and resizes.
-            for name in [NSWindow.didEnterFullScreenNotification, NSWindow.didExitFullScreenNotification,
-                         NSWindow.didResizeNotification, NSWindow.didBecomeKeyNotification] {
-                observers.append(NotificationCenter.default.addObserver(forName: name, object: window, queue: .main) { note in
-                    guard let window = note.object as? NSWindow else { return }
-                    MainActor.assumeIsolated { Self.hide(window) }
-                })
-            }
-
-            // Opens as a normal window; ⌃⌘F (or the green-button menu) still goes full screen.
-            // `-startFullScreen YES` opens it in full screen.
-            if UserDefaults.standard.bool(forKey: "startFullScreen"), !window.styleMask.contains(.fullScreen) {
-                DispatchQueue.main.async { window.toggleFullScreen(nil) }
-            }
-        }
-
-        private func hideTrafficLights(_ window: NSWindow) { Self.hide(window) }
-
-        private static func hide(_ window: NSWindow) {
-            for kind: NSWindow.ButtonType in [.closeButton, .miniaturizeButton, .zoomButton] {
-                window.standardWindowButton(kind)?.isHidden = true
-            }
-        }
     }
 }

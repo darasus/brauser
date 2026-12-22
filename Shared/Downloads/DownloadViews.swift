@@ -9,7 +9,7 @@ struct DownloadPill: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { model.showDownloads() } label: {
+            Button { model.perform(.downloads) } label: {
                 HStack(spacing: 9) {
                     DownloadIcon(item: item)
                     Text(item.name)
@@ -121,7 +121,7 @@ private struct DownloadRow: View {
         case .failed:
             if item.canRetry {
                 button("Try Again", "arrow.clockwise") {
-                    if let view = model.browser.active.webView { Downloads.shared.retry(item, in: view) }
+                    Downloads.shared.retry(item, in: model.browser.active.webView ?? PageWebView(frame: .zero, configuration: PageSetup.configuration()))
                 }
             }
         case .finished:
