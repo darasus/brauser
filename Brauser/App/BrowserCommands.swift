@@ -107,6 +107,9 @@ struct BrowserCommands: Commands {
                 }
             }
         }
+        if DevMode.shared.isOn {
+            CommandMenu("Develop") { DevelopMenu(model: model) }
+        }
         CommandGroup(before: .windowArrangement) {
             Button("Next Tab") { model?.browser.nextTab() }
                 .keyboardShortcut(.tab, modifiers: .control)

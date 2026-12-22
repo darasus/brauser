@@ -66,7 +66,7 @@ struct PageProblem: Equatable {
         case .notFound: "Check the address for typing mistakes."
         case .refused:
             Address.isLocal(url)
-                ? "No server answers on \(url.map(Address.short) ?? site)."
+                ? "No server answers on \(url.map(Address.short) ?? site). The page opens by itself once one does."
                 : "The site may be down, or it may have moved."
         case .timedOut: "The site may be busy. Try again in a moment."
         case .crashed: "It ran into a problem, or used too much memory."
@@ -159,6 +159,15 @@ struct PageProblemView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(.background)
         .animation(.easeOut(duration: 0.2), value: showsRisk)
+        .task(id: problem) {
+            // A development server that is still starting: open the page as soon as it is up.
+            guard problem.kind == .refused, let url = problem.url, Address.isLocal(url), let host = url.host() else { return }
+            let port = url.port ?? (url.scheme == "https" ? 443 : 80)
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                if !Task.isCancelled, await LocalServers.isOpen(port, host: host.trimmingCharacters(in: CharacterSet(charactersIn: "[]"))) { return tab.reload() }
+            }
+        }
     }
 
     /// Some small sites have no encryption at all; typing their name tries it first.

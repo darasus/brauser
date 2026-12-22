@@ -84,4 +84,9 @@ extension Glass {
     static var readable: Glass {
         .regular.tint(.white.opacity(0.6))
     }
+
+    /// The same glass for a page on this computer, in Developer Mode.
+    static var local: Glass {
+        .regular.tint(Color(red: 1, green: 0.8, blue: 0.56).opacity(0.85))
+    }
 }

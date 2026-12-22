@@ -7,6 +7,26 @@ final class PageWebView: WKWebView {
     weak var tab: Tab?
 
     #if os(macOS)
+    override func setFrameSize(_ size: NSSize) {
+        super.setFrameSize(size)
+        measureDock()
+    }
+
+    override func setFrameOrigin(_ origin: NSPoint) {
+        super.setFrameOrigin(origin)
+        measureDock()
+    }
+
+    /// The Web Inspector docks by making the page smaller inside its holder.
+    private func measureDock() {
+        // Not in the middle of a layout: the views that read this are being laid out too.
+        DispatchQueue.main.async { [weak self] in
+            guard let self, let holder = superview as? PageView.Holder, let tab else { return }
+            let dock = PageDock(leading: max(0, frame.minX), trailing: max(0, holder.bounds.maxX - frame.maxX), bottom: max(0, frame.minY))
+            if tab.dock != dock { tab.dock = dock }
+        }
+    }
+
     /// The right-click menu: WebKit's own, with "new window" meaning a tab here and searches
     /// staying in Brauser instead of going to the default browser.
     override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
@@ -36,6 +56,11 @@ final class PageWebView: WKWebView {
         }
     }
     #endif
+}
+
+/// Room beside and under the page that something docked there takes.
+struct PageDock: Equatable {
+    var leading: CGFloat = 0, trailing: CGFloat = 0, bottom: CGFloat = 0
 }
 
 #if os(macOS)

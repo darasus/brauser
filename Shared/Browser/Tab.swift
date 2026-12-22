@@ -142,6 +142,7 @@ final class Tab: Identifiable {
         view.isFindInteractionEnabled = true
         #endif
         webView = view
+        developerModeChanged()
         watch(view)
         #if os(macOS)
         soundWatch = WebKitExtras.watchSound(of: view) { [weak self] playing in self?.isPlayingSound = playing }
@@ -251,6 +252,30 @@ final class Tab: Identifiable {
     }
     #endif
 
+    // MARK: Developer Mode
+
+    /// The phone or tablet this page is shown as.
+    private(set) var device: DeviceSize?
+    /// How much of the page's place the docked Web Inspector takes, so the bar stays off it.
+    var dock = PageDock()
+
+    func setDevice(_ device: DeviceSize?) {
+        guard device != self.device else { return }
+        self.device = device
+        webView?.customUserAgent = device?.userAgent
+        reload()
+    }
+
+    /// Lets the Web Inspector open on this page, or not.
+    func developerModeChanged() {
+        #if os(macOS)
+        let isOn = DevMode.shared.isOn
+        webView?.isInspectable = isOn
+        webView.map { WebKitExtras.setInspectable(isOn, $0) }
+        if !isOn { setDevice(nil) }
+        #endif
+    }
+
     private(set) var zoom = 1.0
 
     func setZoom(_ level: Double) {
@@ -301,6 +326,8 @@ final class Tab: Identifiable {
         isPlayingSound = false
         isMuted = false
         zoom = 1
+        device = nil
+        dock = PageDock()
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil

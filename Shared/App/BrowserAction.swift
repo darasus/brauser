@@ -8,6 +8,7 @@ enum BrowserAction: String, CaseIterable {
     case reload, copyLink, addBookmark
     case find, printPage, exportPDF, openFile
     case history, bookmarks, downloads, clearData
+    case developerMode, inspector
 
     var title: String {
         switch self {
@@ -30,6 +31,8 @@ enum BrowserAction: String, CaseIterable {
         case .exportPDF: "Export as PDF"
         case .openFile: "Open File"
         case .clearData: "Clear Browsing Data"
+        case .developerMode: "Developer Mode"
+        case .inspector: "Web Inspector"
         }
     }
 
@@ -54,6 +57,8 @@ enum BrowserAction: String, CaseIterable {
         case .exportPDF: "arrow.down.document"
         case .openFile: "folder"
         case .clearData: "eraser"
+        case .developerMode: "hammer"
+        case .inspector: "curlybraces"
         }
     }
 
@@ -78,6 +83,8 @@ enum BrowserAction: String, CaseIterable {
         case .printPage: "⌘P"
         case .openFile: "⌘O"
         case .exportPDF, .clearData: ""
+        case .developerMode: "On or Off"
+        case .inspector: "⌥⌘I"
         }
         #else
         ""
@@ -97,6 +104,7 @@ enum BrowserAction: String, CaseIterable {
         case .find: "search"
         case .exportPDF: "save"
         case .clearData: "delete history cookies cache"
+        case .inspector: "devtools console"
         default: ""
         }
     }

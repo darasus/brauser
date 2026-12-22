@@ -31,6 +31,7 @@ struct SiteLabel: View {
                             .accessibilityLabel("Secure")
                     }
                     Text(tab.host.isEmpty ? tab.displayTitle : tab.host)
+                    if DevMode.shared.marks(tab.address) { PortBadge(url: tab.address) }
                 }
             }
         }
@@ -78,6 +79,9 @@ extension View {
             .onChange(of: model.browser.active.url) { _, _ in
                 model.browser.active.isScrolledDown = false
                 model.find.close()
+                #if os(macOS)
+                if model.card == nil, DevMode.shared.shouldOffer(for: model.browser.active.address) { model.card = .developerMode }
+                #endif
                 Autofill.shared.tabChanged()
             }
             .onChange(of: model.browser.active.id) { _, _ in

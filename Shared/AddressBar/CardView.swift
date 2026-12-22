@@ -12,6 +12,8 @@ struct CardView: View {
                 Label("Downloads", systemImage: "arrow.down.circle")
                     .font(.system(size: 15, weight: .semibold))
                 DownloadsList(model: model)
+            case .developerMode:
+                DevModeOffer(model: model)
             case .clearData:
                 ClearDataCard(model: model)
             }

@@ -12,6 +12,7 @@ struct RootView: View {
     static let bottomSpace: CGFloat = 84
 
     @State private var windowWidth: CGFloat = 1200
+    @State private var pageSize = CGSize.zero
     /// The hidden list of tabs, out for a moment because the pointer went to the window's edge.
     @State private var isPeeking = false
     @State private var peekTask: Task<Void, Never>?
@@ -45,7 +46,12 @@ struct RootView: View {
                 } else if let page = tab.webView {
                     PageView(webView: page, bottomSpace: Self.bottomSpace)
                         // The page blurs and fades into its own colour under the bar, as in Safari on iPhone.
-                        .overlay(alignment: .bottom) { BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor) }
+                        .overlay(alignment: .bottom) {
+                            BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor)
+                                .padding(.leading, tab.dock.leading)
+                                .padding(.trailing, tab.dock.trailing)
+                                .padding(.bottom, tab.dock.bottom)
+                        }
                         .overlay {
                             if let problem = tab.problem {
                                 PageProblemView(problem: problem, tab: tab).transition(.opacity)
@@ -64,6 +70,13 @@ struct RootView: View {
             .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
             // Saved passwords and passkeys under the sign-in field that has focus.
             .overlay(alignment: .topLeading) { AutofillMenuView(tabID: tab.id) }
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
+            // As a phone or tablet shows it: that size, or as much of it as fits.
+            .frame(maxWidth: tab.device?.size.width ?? .infinity, maxHeight: tab.device?.size.height ?? .infinity)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .overlay(alignment: .topLeading) {
+                if let device = tab.device { DevicePill(tab: tab, device: device, size: pageSize).padding(6) }
+            }
             .padding(Self.inset)
             .padding(.leading, side)
             .ignoresSafeArea()
@@ -71,8 +84,9 @@ struct RootView: View {
 
             // Centred over the page, not the window.
             AddressBar(model: model)
-                .padding(.bottom, 28 + Self.inset)
-                .padding(.leading, side)
+                .padding(.bottom, 28 + Self.inset + tab.dock.bottom)
+                .padding(.leading, side + tab.dock.leading)
+                .padding(.trailing, tab.dock.trailing)
                 .zIndex(3)
 
             if model.showsTabs {

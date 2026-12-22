@@ -42,6 +42,15 @@ enum WebKitExtras {
         }
     }
 
+    /// Adds "Inspect Element" to the right-click menu.
+    static func setInspectable(_ inspectable: Bool, _ view: WKWebView) {
+        let preferences = view.configuration.preferences
+        let selector = NSSelectorFromString("_setDeveloperExtrasEnabled:")
+        guard preferences.responds(to: selector), let method = preferences.method(for: selector) else { return }
+        typealias Call = @convention(c) (NSObject, Selector, Bool) -> Void
+        unsafeBitCast(method, to: Call.self)(preferences, selector, inspectable)
+    }
+
     static func stopWatching(_ watch: NSObject?) { (watch as? SoundWatch)?.stop() }
     #endif
 }

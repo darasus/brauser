@@ -96,14 +96,28 @@ enum PageSetup {
     /// says which page it came from, and windows that sites open get these without extra work.
     static let content: WKUserContentController = {
         let content = WKUserContentController()
-        for script in [autofillScript, passkeyScript, scrollWatch] { content.addUserScript(script) }
         content.add(PageEvents(), contentWorld: world, name: "brauserPage")
         content.add(PasswordMessages(), contentWorld: world, name: "brauserPasswords")
         content.addScriptMessageHandler(PasskeyMessages(), contentWorld: .page, name: "brauserPasskeys")
         return content
     }()
 
+    private static let jsonScript = WKUserScript(source: resource("JSON"), injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world)
+
+    /// Gives pages opened from now on the scripts that go with the settings.
+    static func loadScripts() {
+        content.removeAllUserScripts()
+        for script in [autofillScript, passkeyScript, scrollWatch] { content.addUserScript(script) }
+        #if os(macOS)
+        if DevMode.shared.isOn { content.addUserScript(jsonScript) }
+        #endif
+        hasScripts = true
+    }
+
+    private static var hasScripts = false
+
     static func configuration(store: WKWebsiteDataStore = .default()) -> WKWebViewConfiguration {
+        if !hasScripts { loadScripts() }
         let configuration = WKWebViewConfiguration()
         configuration.websiteDataStore = store
         configuration.userContentController = content

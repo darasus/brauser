@@ -245,6 +245,11 @@ private struct PinnedTile: View {
         .buttonStyle(.plain)
         .focusable(false)
         .background(.primary.opacity(isActive ? 0.22 : hovered ? 0.14 : 0.08), in: .rect(cornerRadius: 10, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .strokeBorder(DevMode.color.opacity(DevMode.shared.marks(tab.address) ? 0.9 : 0), lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
         .overlay(alignment: .topTrailing) {
             if tab.isPlayingSound || tab.isMuted { SoundButton(tab: tab).scaleEffect(0.8) }
         }
@@ -266,13 +271,14 @@ private struct TabRow: View {
 
     var body: some View {
         let browser = model.browser
-        SidebarRow(isActive: tab.id == browser.active.id) {
+        SidebarRow(isActive: tab.id == browser.active.id, isLocal: DevMode.shared.marks(tab.address)) {
             browser.select(tab)
         } icon: {
             TabIcon(tab: tab)
         } title: {
             Text(tab.displayTitle)
         } accessory: {
+            if DevMode.shared.marks(tab.address) { PortBadge(url: tab.address, size: 10) }
             if tab.isPlayingSound || tab.isMuted { SoundButton(tab: tab) }
         } onClose: {
             withAnimation(.snappy(duration: 0.22)) { browser.close(tab) }
@@ -303,6 +309,8 @@ private struct SoundButton: View {
 /// One line in the list: an icon, a title, and a close button while the pointer is over it.
 private struct SidebarRow<Icon: View, Title: View, Accessory: View>: View {
     let isActive: Bool
+    /// A page on this computer, in Developer Mode.
+    var isLocal = false
     let action: () -> Void
     @ViewBuilder let icon: Icon
     @ViewBuilder let title: Title
@@ -333,6 +341,12 @@ private struct SidebarRow<Icon: View, Title: View, Accessory: View>: View {
         .buttonStyle(.plain)
         .focusable(false)
         .background(.primary.opacity(isActive ? 0.17 : hovered ? 0.08 : 0), in: .rect(cornerRadius: 9, style: .continuous))
+        .background(DevMode.color.opacity(isLocal ? (isActive ? 0.42 : 0.2) : 0), in: .rect(cornerRadius: 9, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9, style: .continuous)
+                .strokeBorder(DevMode.color.opacity(isLocal ? (isActive ? 0.95 : 0.4) : 0), lineWidth: 1.5)
+                .allowsHitTesting(false)
+        }
         .overlay(alignment: .trailing) { HStack(spacing: 2) { trailing }.padding(.trailing, 7) }
         .overlay { if let onClose { MiddleClick(action: onClose) } }
         .onHover { hovered = $0 }

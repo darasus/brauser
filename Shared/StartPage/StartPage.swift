@@ -28,6 +28,9 @@ struct StartPage: View {
                         .foregroundStyle(.white.opacity(0.92))
                         .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
                     SiteTiles(model: model, columns: columns)
+                    #if os(macOS)
+                    if DevMode.shared.isOn { LocalServerTiles(model: model) }
+                    #endif
                 }
                 .offset(y: -40)
             }

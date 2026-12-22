@@ -85,10 +85,18 @@ struct AddressBar: View {
         BarLine.current(model) == .idle && model.card == nil && model.browser.active.isScrolledDown && !model.browser.active.isBlank
     }
 
+    /// The page is on this computer; while typing, the page Return would open.
+    private var goesLocal: Bool {
+        let bar = model.bar
+        if bar.isOpen, !bar.isUntouched || bar.destination == .newTab { return bar.opensLocal }
+        return Address.isLocal(model.browser.active.address)
+    }
+
     private var bar: some View {
         let compact = isCompact
         let tab = model.browser.active
         let width = model.bar.isOpen ? Self.width : Self.restingWidth
+        let isLocal = DevMode.shared.isOn && goesLocal
         // Both faces are always there and cross over each other: the full one eases back and
         // softens while the site's name sharpens in the same place. Nothing is swapped in or out,
         // and the bar is never empty.
@@ -117,7 +125,7 @@ struct AddressBar: View {
             .allowsHitTesting(!compact)
             .animation(compact ? .easeOut(duration: 0.22) : .promptReshape, value: compact)
 
-            CompactSite(host: tab.host)
+            CompactSite(host: tab.host, local: isLocal ? tab.address : nil)
                 .fixedSize()
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siteWidth = $0 }
                 .scaleEffect(compact ? 1 : 1.18)
@@ -127,11 +135,17 @@ struct AddressBar: View {
         }
         .frame(width: compact ? min(max(siteWidth + 48, 120), 320) : width, height: compact ? 32 : 48)
         .clipShape(.capsule)
+        .overlay {
+            Capsule().strokeBorder(DevMode.color, lineWidth: 2)
+                .opacity(isLocal ? 1 : 0)
+                .animation(.easeOut(duration: 0.2), value: isLocal)
+                .allowsHitTesting(false)
+        }
         .overlay { LoadingRing(progress: tab.progress, isLoading: tab.isLoading) }
         .contentShape(.capsule)
         .onTapGesture { if !model.bar.isOpen, !model.find.isOpen { model.bar.open() } }
         .onHover { hovered = $0 }
-        .glassEffect(.readable.interactive(), in: .capsule)
+        .glassEffect((isLocal ? Glass.local : .readable).interactive(), in: .capsule)
         .glassEffectID("bar", in: glass)
         // Settles a little lower while small, like Safari's collapsed bar.
         .offset(y: compact ? 14 : 0)
@@ -249,6 +263,11 @@ private struct MoreMenu: View {
             Button("Find on Page", systemImage: "text.magnifyingglass") { model.perform(.find) }
             Button("Print…", systemImage: "printer") { model.perform(.printPage) }
             Divider()
+            if DevMode.shared.isOn {
+                Button("Web Inspector", systemImage: "curlybraces") { model.perform(.inspector) }
+                Menu("Page Size", systemImage: "iphone") { DeviceSizes(tab: model.browser.active) }
+                Divider()
+            }
             Button("History", systemImage: "clock") { model.perform(.history) }
             Button("Bookmarks", systemImage: "book") { model.perform(.bookmarks) }
             Button("Downloads", systemImage: "arrow.down.circle") { model.perform(.downloads) }
@@ -265,9 +284,14 @@ private struct MoreMenu: View {
 /// The shrunken bar while reading: just where you are, like Safari on iPhone.
 private struct CompactSite: View {
     let host: String
+    /// Set for a page on this computer, in Developer Mode.
+    var local: URL?
 
     var body: some View {
-        Text(host.isEmpty ? "Brauser" : host)
+        HStack(spacing: 5) {
+            Text(host.isEmpty ? "Brauser" : host)
+            if let local { PortBadge(url: local, size: 10) }
+        }
             .font(.system(size: 13, weight: .semibold))
             .foregroundStyle(.primary.opacity(0.75))
             .lineLimit(1)

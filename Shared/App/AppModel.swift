@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A glass card shown above the address bar.
 enum Card: Equatable {
-    case downloads, clearData
+    case downloads, clearData, developerMode
 }
 
 /// One window: its tabs, its address bar, and what is open above it.
@@ -113,7 +113,8 @@ final class AppModel {
         case .clearData: true
         case .find: !browser.active.isBlank && browser.active.problem == nil
         case .printPage, .exportPDF: Self.hasPanels && !browser.active.isBlank && browser.active.problem == nil
-        case .openFile: Self.hasPanels
+        case .openFile, .developerMode: Self.hasPanels
+        case .inspector: Self.hasPanels && DevMode.shared.isOn && !browser.active.isBlank
         case .addBookmark: browser.active.address.map(History.isWorthKeeping) ?? false
         }
     }
@@ -140,12 +141,16 @@ final class AppModel {
             library = nil
             card = .clearData
         case .find: find.open()
+        case .developerMode:
+            withAnimation(.smooth(duration: 0.35)) { DevMode.shared.isOn.toggle() }
+            show(DevMode.shared.isOn ? "Developer Mode is on" : "Developer Mode is off")
         #if os(macOS)
         case .printPage: printPage()
         case .exportPDF: exportPDF()
         case .openFile: openFile()
+        case .inspector: Inspector.toggle(browser.active)
         #else
-        case .printPage, .exportPDF, .openFile: break
+        case .printPage, .exportPDF, .openFile, .inspector: break
         #endif
         }
     }

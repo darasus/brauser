@@ -40,6 +40,8 @@ targets:
         buildPhase: resources
       - path: Shared/Page/Find.js
         buildPhase: resources
+      - path: Shared/Developer/JSON.js
+        buildPhase: resources
     info:
       path: Brauser/Info.plist
       properties:
@@ -122,6 +124,8 @@ targets:
       - path: Shared/Passwords/Passkeys.js
         buildPhase: resources
       - path: Shared/Page/Find.js
+        buildPhase: resources
+      - path: Shared/Developer/JSON.js
         buildPhase: resources
     info:
       path: BrauserMobile/Info.plist

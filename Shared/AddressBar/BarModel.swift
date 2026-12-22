@@ -33,6 +33,12 @@ final class BarModel {
         return completion ?? typed
     }
 
+    /// Return would open a page on this computer.
+    var opensLocal: Bool {
+        guard isOpen, let selected, rows.indices.contains(selected), case .page(let url) = rows[selected].target else { return false }
+        return Address.isLocal(url)
+    }
+
     // MARK: Opening and closing
 
     func open(_ destination: Destination = .thisTab) {

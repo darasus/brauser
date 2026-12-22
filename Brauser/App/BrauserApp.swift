@@ -10,6 +10,7 @@ struct BrauserApp: App {
             TabView {
                 SwiftUI.Tab("General", systemImage: "gearshape") { GeneralSettings() }
                 SwiftUI.Tab("Passwords", systemImage: "key.fill") { PasswordsSettings() }
+                SwiftUI.Tab("Developer", systemImage: "hammer.fill") { DeveloperSettings() }
                 SwiftUI.Tab("Updates", systemImage: "arrow.down.circle") { UpdatesSettings() }
             }
         }
