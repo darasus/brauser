@@ -26,7 +26,11 @@ final class Tab: Identifiable {
 
     /// The site's icon, for the list of tabs.
     var iconURL: URL? {
-        didSet { if let iconURL, let recorded { History.shared.describe(recorded, icon: iconURL) } }
+        didSet {
+            guard let iconURL else { return }
+            if !isPrivate, let recorded { History.shared.describe(recorded, icon: iconURL) }
+            if let pin { Pins.shared.describe(pin, icon: iconURL) }
+        }
     }
     /// The page's colour at the bottom of what's showing (the fade under the bar takes it).
     var bottomColor: PageColor?
@@ -38,6 +42,12 @@ final class Tab: Identifiable {
     /// What the page is waiting for an answer to; the first one is on screen.
     private(set) var questions: [PageQuestion] = []
 
+    /// The page makes sound now.
+    private(set) var isPlayingSound = false
+    private(set) var isMuted = false
+    /// Which pinned site this tab is, if it is one.
+    var pin: UUID?
+
     /// The password manager's state for this tab.
     let autofill = PageAutofill()
     @ObservationIgnored weak var browser: BrowserModel?
@@ -45,6 +55,10 @@ final class Tab: Identifiable {
     @ObservationIgnored weak var opener: Tab?
     @ObservationIgnored let downloads: Downloads
     @ObservationIgnored private let delegate = PageDelegate()
+    /// What to open once the tab is shown: tabs from last time have no page until then.
+    @ObservationIgnored private var asleep: SavedTab?
+    @ObservationIgnored var lastShown = Date.distantPast
+    @ObservationIgnored private var soundWatch: NSObject?
     /// The address last written to the history; the same one twice in a row is a reload.
     @ObservationIgnored private var recorded: URL?
     /// The next page was asked for by name, in the bar.
@@ -58,13 +72,65 @@ final class Tab: Identifiable {
         delegate.tab = self
     }
 
+    convenience init(browser: BrowserModel?, saved: SavedTab) {
+        self.init(browser: browser)
+        rest(as: saved)
+    }
+
+    convenience init(browser: BrowserModel?, pin: Pin) {
+        self.init(browser: browser, saved: SavedTab(url: pin.url, title: pin.title, icon: pin.icon))
+        self.pin = pin.id
+    }
+
+    var isPrivate: Bool { browser?.isPrivate ?? false }
+
+    // MARK: Asleep
+
+    /// In the list, but without a page: it takes no memory and loads when it is shown.
+    var isAsleep: Bool { asleep != nil }
+
+    private func rest(as saved: SavedTab) {
+        asleep = saved
+        url = saved.url
+        title = saved.title
+        iconURL = saved.icon
+    }
+
+    func sleep(as saved: SavedTab) {
+        close()
+        problem = nil
+        isLoading = false
+        canGoBack = false
+        canGoForward = false
+        isScrolledDown = false
+        recorded = nil
+        rest(as: saved)
+    }
+
+    func wake() {
+        guard let saved = asleep else { return }
+        asleep = nil
+        // Coming back to a page isn't visiting it.
+        recorded = saved.url
+        let view = makePage()
+        if let state = saved.state { view.interactionState = state }
+        if view.url == nil { load(saved.url) }
+    }
+
+    /// What to keep of this tab; nothing for an empty one.
+    var saved: SavedTab? {
+        if let asleep { return asleep }
+        guard !isBlank, let address, History.isWorthKeeping(address) else { return nil }
+        return SavedTab(url: address, title: title, icon: iconURL, state: problem == nil ? webView?.interactionState as? Data : nil)
+    }
+
     /// Makes the page if there isn't one. A window a site opens has to be made with the
     /// configuration WebKit hands over, or the two pages can't talk to each other.
     @discardableResult
     func makePage(configuration: WKWebViewConfiguration? = nil) -> PageWebView {
         if let webView { return webView }
         let view = PageWebView(frame: CGRect(x: 0, y: 0, width: 1000, height: 700),
-                               configuration: configuration ?? PageSetup.configuration())
+                               configuration: configuration ?? PageSetup.configuration(store: browser?.store ?? .default()))
         view.tab = self
         view.navigationDelegate = delegate
         view.uiDelegate = delegate
@@ -75,6 +141,9 @@ final class Tab: Identifiable {
         #endif
         webView = view
         watch(view)
+        #if os(macOS)
+        soundWatch = WebKitExtras.watchSound(of: view) { [weak self] playing in self?.isPlayingSound = playing }
+        #endif
         return view
     }
 
@@ -89,10 +158,11 @@ final class Tab: Identifiable {
             if tab.url != view.url { tab.url = view.url }
             // A page that changes its address without loading (most web apps) is a visit too.
             if !view.isLoading { tab.recordVisit() }
+            tab.browser?.onChange()
         }
         follow(\.title) { tab, view in
             tab.title = view.title ?? ""
-            if let url = tab.recorded, url == view.url { History.shared.describe(url, title: tab.title) }
+            if !tab.isPrivate, let url = tab.recorded, url == view.url { History.shared.describe(url, title: tab.title) }
         }
         follow(\.isLoading) { tab, view in tab.isLoading = view.isLoading }
         follow(\.estimatedProgress) { tab, view in tab.progress = view.estimatedProgress }
@@ -166,9 +236,17 @@ final class Tab: Identifiable {
     func recordVisit() {
         guard let url = webView?.url, url != recorded else { return }
         recorded = url
-        History.shared.visit(url, typed: wasTyped)
+        if !isPrivate { History.shared.visit(url, typed: wasTyped) }
         wasTyped = false
     }
+
+    #if os(macOS)
+    func toggleMute() {
+        guard let webView else { return }
+        isMuted.toggle()
+        WebKitExtras.setMuted(isMuted, on: webView)
+    }
+    #endif
 
     // MARK: Scripts
 
@@ -205,6 +283,12 @@ final class Tab: Identifiable {
         autofill.closed()
         watching = []
         guard let view = webView else { return }
+        #if os(macOS)
+        WebKitExtras.stopWatching(soundWatch)
+        soundWatch = nil
+        #endif
+        isPlayingSound = false
+        isMuted = false
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil

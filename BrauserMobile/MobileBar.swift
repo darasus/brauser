@@ -21,9 +21,9 @@ struct MobileBar: View {
         let compact = isCompact
         GlassEffectContainer(spacing: 6) {
             VStack(spacing: 10) {
-                if let choice = Autofill.shared.choice {
+                if let choice = Autofill.shared.choice(for: model.browser) {
                     PasskeyChoiceCard(choice: choice).card(in: glass)
-                } else if let offer = Autofill.shared.offer {
+                } else if let offer = Autofill.shared.offer(for: model.browser) {
                     SaveOfferCard(offer: offer).card(in: glass)
                 } else if let question = model.browser.active.questions.first {
                     PageQuestionCard(question: question, tab: model.browser.active).id(question.id).card(in: glass)
@@ -53,8 +53,8 @@ struct MobileBar: View {
         .animation(spring, value: model.bar.isOpen)
         .animation(spring, value: model.card)
         .animation(spring, value: model.browser.active.questions.first?.id)
-        .animation(spring, value: Autofill.shared.offer)
-        .animation(spring, value: Autofill.shared.choice)
+        .animation(spring, value: Autofill.shared.offer(for: model.browser))
+        .animation(spring, value: Autofill.shared.choice(for: model.browser))
         .animation(spring, value: model.status)
         .animation(spring, value: Downloads.shared.highlight?.id)
         .animation(spring, value: Downloads.shared.highlight?.state)
@@ -162,6 +162,14 @@ private struct MobileActions: View {
                     Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
                     Divider()
                 }
+                if model.canPerform(.addBookmark) {
+                    Button(model.isBookmarked ? "Remove Bookmark" : "Bookmark This Page", systemImage: "bookmark") { model.perform(.addBookmark) }
+                }
+                if model.canPerform(.reopenTab) {
+                    Button("Reopen Closed Tab", systemImage: "arrow.uturn.backward") { model.perform(.reopenTab) }
+                }
+                Button("History", systemImage: "clock") { model.perform(.history) }
+                Button("Bookmarks", systemImage: "book") { model.perform(.bookmarks) }
                 Button("Downloads", systemImage: "arrow.down.circle") { model.perform(.downloads) }
                 Button("Passwords", systemImage: "key") { show(.passwords) }
             } label: { ChipLabel(title: "More", icon: "ellipsis") }

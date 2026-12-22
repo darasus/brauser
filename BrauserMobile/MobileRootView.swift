@@ -3,7 +3,7 @@ import WebKit
 
 /// What a sheet can show.
 enum MobileSheet: String, Identifiable {
-    case tabs, passwords
+    case tabs, library, passwords
     var id: String { rawValue }
 }
 
@@ -21,7 +21,7 @@ struct MobileRootView: View {
         ZStack(alignment: .bottom) {
             Group {
                 if tab.isBlank {
-                    MobileStartPage(model: model)
+                    StartPage(model: model)
                 } else if let page = tab.webView {
                     PageView(webView: page, bottomSpace: Self.bottomSpace)
                         .ignoresSafeArea()
@@ -78,9 +78,11 @@ struct MobileRootView: View {
         .sheet(item: $sheet) { which in
             switch which {
             case .tabs: MobileTabs(model: model)
+            case .library: MobileLibrary(model: model)
             case .passwords: MobilePasswords()
             }
         }
+        .onChange(of: model.library) { _, section in if section != nil { sheet = .library } }
         .onChange(of: Autofill.shared.showPasswords) { _, wanted in
             guard wanted else { return }
             Autofill.shared.showPasswords = false
@@ -95,21 +97,5 @@ private extension MobileRootView {
     /// The keyboard is showing and it isn't for Brauser's own input or one of its cards.
     var typingInPage: Bool {
         keyboardUp && !model.bar.isOpen && model.card == nil
-    }
-}
-
-/// What a blank tab shows: the same slow colour as on the Mac.
-struct MobileStartPage: View {
-    let model: AppModel
-
-    var body: some View {
-        ZStack {
-            AnimatedBackdrop()
-            Text("Where to?")
-                .font(.system(size: 44, weight: .semibold, design: .rounded))
-                .foregroundStyle(.white.opacity(0.92))
-                .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
-                .offset(y: -50)
-        }
     }
 }

@@ -10,12 +10,14 @@ enum Card: Equatable {
 /// One window: its tabs, its address bar, and what is open above it.
 @Observable
 final class AppModel {
-    let browser = BrowserModel()
+    let browser: BrowserModel
     let bar = BarModel()
 
     /// Short feedback shown in the bar for a moment.
     private(set) var status: String?
     var card: Card?
+    /// History or bookmarks, over the page.
+    var library: LibrarySection?
     /// The list of tabs down the side of the window.
     private(set) var showsTabs = UserDefaults.standard.bool(forKey: "showsTabs")
     /// How wide the list of tabs is. Drag its edge to change it.
@@ -26,13 +28,29 @@ final class AppModel {
 
     @ObservationIgnored private var statusTask: Task<Void, Never>?
 
-    var isPrivate: Bool { false }
+    var isPrivate: Bool { browser.isPrivate }
 
-    init() {
+    /// Opens a window; the Mac app fills this in. The iPhone has one window.
+    static var openWindow: ((AppModel, SavedWindow?) -> Void)?
+    /// Closes this one.
+    @ObservationIgnored var closeWindow: (() -> Void)?
+
+    init(isPrivate: Bool = false, restoring saved: SavedWindow? = nil, adopting tab: Tab? = nil) {
+        browser = BrowserModel(isPrivate: isPrivate, pins: .shared, restoring: saved, adopting: tab)
         LeftoverAPIKey.delete()
         bar.app = self
-        Autofill.shared.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
         browser.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
+        browser.onChange = { Session.shared.save() }
+        browser.onClosed = { [weak browser] tab, index in
+            guard let browser, !browser.isPrivate else { return }
+            Session.shared.closed(tab, at: index, in: browser.id)
+        }
+    }
+
+    /// The window is gone.
+    func close() {
+        Session.shared.closed(self)
+        browser.closeEverything()
     }
 
     // MARK: Going places
@@ -52,6 +70,12 @@ final class AppModel {
         let left = browser.active
         browser.select(tab)
         if left.isBlank, left.id != id { browser.close(left) }
+    }
+
+    /// Opens a page from another app, or from the history or the bookmarks.
+    func open(_ url: URL, inNewTab: Bool) {
+        library = nil
+        go(to: url, inNewTab ? .newTab : .thisTab)
     }
 
     /// ⌘T: the bar opens, and the tab comes once there is somewhere to go.
@@ -78,8 +102,11 @@ final class AppModel {
 
     func canPerform(_ action: BrowserAction) -> Bool {
         switch action {
-        case .closeTab, .newTab, .toggleTabs, .downloads: true
-        case .reopenTab: false
+        case .closeTab, .newTab, .toggleTabs, .downloads, .history, .bookmarks: true
+        case .newWindow, .newPrivateWindow: Self.openWindow != nil
+        case .reopenTab: !isPrivate && !Session.shared.closed.isEmpty
+        case .pinTab: !isPrivate && !browser.active.isBlank && browser.active.pin == nil
+        case .moveTabToWindow: Self.openWindow != nil && browser.active.pin == nil && browser.regular.count > 1
         case .reload, .copyLink: !browser.active.isBlank
         case .addBookmark: browser.active.address.map(History.isWorthKeeping) ?? false
         }
@@ -90,14 +117,47 @@ final class AppModel {
         guard canPerform(action) else { return }
         switch action {
         case .newTab: newTab()
-        case .closeTab: browser.closeActiveTab()
-        case .reopenTab: break
+        case .closeTab: closeTab()
+        case .reopenTab: reopen()
+        case .pinTab: withAnimation(.snappy(duration: 0.26)) { browser.pin(browser.active) }
+        case .moveTabToWindow: moveToWindow(browser.active)
+        case .newWindow: Self.openWindow?(AppModel(), nil)
+        case .newPrivateWindow: Self.openWindow?(AppModel(isPrivate: true), nil)
+        case .history: library = .history
+        case .bookmarks: library = .bookmarks
         case .toggleTabs: toggleTabs()
         case .reload: browser.active.reload()
         case .copyLink: copyLink()
         case .addBookmark: toggleBookmark()
         case .downloads: card = .downloads
         }
+    }
+
+    /// ⌘W. With nothing left but a start page, that is the window.
+    private func closeTab() {
+        if browser.isEmpty, let closeWindow { return closeWindow() }
+        withAnimation(.snappy(duration: 0.22)) { browser.closeActiveTab() }
+    }
+
+    /// Brings back the tab or window closed last, the tab in its own window if that is still open.
+    private func reopen() {
+        switch Session.shared.takeLastClosed() {
+        case .tab(let tab, let index, let window):
+            let target = Session.shared.windows.first { $0.browser.id == window } ?? self
+            target.browser.reopen(tab, at: index)
+        case .window(let saved):
+            if let open = Self.openWindow {
+                open(AppModel(restoring: saved), saved)
+            } else {
+                for tab in saved.tabs { browser.reopen(tab, at: .max) }
+            }
+        case nil: break
+        }
+    }
+
+    func moveToWindow(_ tab: Tab) {
+        guard let open = Self.openWindow, let tab = browser.release(tab) else { return }
+        open(AppModel(isPrivate: isPrivate, adopting: tab), nil)
     }
 
     var isBookmarked: Bool { Bookmarks.shared.bookmark(for: browser.active.address) != nil }
@@ -126,6 +186,8 @@ final class AppModel {
             browser.active.answer(question, .no)
         } else if bar.isOpen {
             bar.close()
+        } else if library != nil {
+            library = nil
         } else if card != nil {
             card = nil
         } else if browser.active.isLoading {

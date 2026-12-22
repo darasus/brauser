@@ -26,6 +26,7 @@ struct MobileTabs: View {
                                 }
                             }
                             Spacer(minLength: 0)
+                            if tab.pin != nil { Image(systemName: "pin.fill").font(.footnote).foregroundStyle(.secondary) }
                             if index == browser.activeIndex {
                                 Image(systemName: "checkmark").font(.footnote.weight(.semibold)).foregroundStyle(.tint)
                             }
@@ -35,6 +36,11 @@ struct MobileTabs: View {
                     .buttonStyle(.plain)
                     .swipeActions {
                         Button("Close", systemImage: "xmark", role: .destructive) { browser.close(tab) }
+                        if tab.pin != nil {
+                            Button("Unpin", systemImage: "pin.slash") { browser.unpin(tab) }
+                        } else if !tab.isBlank {
+                            Button("Pin", systemImage: "pin") { browser.pin(tab) }
+                        }
                     }
                 }
             }
@@ -86,5 +92,25 @@ struct MobilePasswords: View {
                     }
                 }
         }
+    }
+}
+
+/// History and bookmarks, the same lists as on the Mac.
+struct MobileLibrary: View {
+    let model: AppModel
+    @Environment(\.dismiss) private var dismiss
+    @State private var section = LibrarySection.history
+
+    var body: some View {
+        NavigationStack {
+            LibraryView(model: model, section: $section) { dismiss() }
+                .navigationTitle(section.title)
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar {
+                    ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } }
+                }
+        }
+        .onAppear { section = model.library ?? .history }
+        .onDisappear { model.library = nil }
     }
 }

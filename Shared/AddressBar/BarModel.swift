@@ -44,9 +44,15 @@ final class BarModel {
         completion = nil
         selected = nil
         movedByKeys = false
-        rows = typed.isEmpty ? Suggestions.start(topSites: History.shared.topSites(6)) : []
+        rows = typed.isEmpty ? start : []
         isOpen = true
         opened += 1
+    }
+
+    /// The sites used most. The start page shows them already.
+    private var start: [Suggestion] {
+        guard let app, !app.isPrivate, !app.browser.active.isBlank else { return [] }
+        return Suggestions.start(topSites: History.shared.topSites(6))
     }
 
     func close() {
@@ -69,7 +75,7 @@ final class BarModel {
         if text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             fetching?.cancel()
             completion = nil
-            rows = Suggestions.start(topSites: History.shared.topSites(6))
+            rows = start
             selected = nil
             return
         }

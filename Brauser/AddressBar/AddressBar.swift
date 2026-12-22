@@ -37,8 +37,8 @@ struct AddressBar: View {
         .animation(spring, value: model.bar.isUntouched)
         .animation(spring, value: model.card)
         .animation(spring, value: tab.questions.first?.id)
-        .animation(spring, value: Autofill.shared.offer)
-        .animation(spring, value: Autofill.shared.choice)
+        .animation(spring, value: Autofill.shared.offer(for: model.browser))
+        .animation(spring, value: Autofill.shared.choice(for: model.browser))
         .animation(spring, value: model.status)
         .animation(spring, value: Downloads.shared.highlight?.id)
         .animation(spring, value: Downloads.shared.highlight?.state)
@@ -50,19 +50,19 @@ struct AddressBar: View {
     @ViewBuilder
     private var above: some View {
         let tab = model.browser.active
-        if let choice = Autofill.shared.choice {
+        if let choice = Autofill.shared.choice(for: model.browser) {
             PasskeyChoiceCard(choice: choice).modifier(CardGlass(id: "passkeys", width: 460, glass: glass, areas: $hitAreas))
         } else if let question = tab.questions.first {
             PageQuestionCard(question: question, tab: tab)
                 .id(question.id)
                 .modifier(CardGlass(id: "question", width: 460, glass: glass, areas: $hitAreas))
-        } else if let offer = Autofill.shared.offer {
+        } else if let offer = Autofill.shared.offer(for: model.browser) {
             SaveOfferCard(offer: offer).modifier(CardGlass(id: "save", width: 460, glass: glass, areas: $hitAreas))
         } else if model.bar.isOpen {
             if !model.bar.rows.isEmpty {
                 SuggestionList(bar: model.bar)
                     .modifier(CardGlass(id: "suggestions", width: Self.width, glass: glass, areas: $hitAreas))
-            } else if model.bar.isUntouched {
+            } else if model.bar.isUntouched, model.bar.destination == .thisTab, !model.browser.active.isBlank {
                 PageActions(model: model, glass: glass)
                     .hitArea("actions", in: $hitAreas)
                     .transition(.blurReplace.combined(with: .scale(0.85, anchor: .bottom)))
@@ -243,6 +243,8 @@ private struct MoreMenu: View {
             Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
             if let url = model.browser.active.address { ShareLink(item: url) }
             Divider()
+            Button("History", systemImage: "clock") { model.perform(.history) }
+            Button("Bookmarks", systemImage: "book") { model.perform(.bookmarks) }
             Button("Downloads", systemImage: "arrow.down.circle") { model.perform(.downloads) }
         } label: { BarIcon(icon: "ellipsis") }
             .menuStyle(.button)

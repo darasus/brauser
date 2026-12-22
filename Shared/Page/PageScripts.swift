@@ -103,8 +103,9 @@ enum PageSetup {
         return content
     }()
 
-    static func configuration() -> WKWebViewConfiguration {
+    static func configuration(store: WKWebsiteDataStore = .default()) -> WKWebViewConfiguration {
         let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
         configuration.userContentController = content
         // Identify as Safari so sites serve their normal pages.
         configuration.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"

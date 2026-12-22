@@ -163,6 +163,14 @@ final class History {
         load()
     }
 
+    /// Every page of a site.
+    func remove(site: URL) {
+        for page in pages.values where page.url.host() == site.host() && page.url.port == site.port {
+            database.run("DELETE FROM pages WHERE id = ?", [.int(page.id)])
+        }
+        load()
+    }
+
     func remove(since date: Date) {
         database.run("DELETE FROM visits WHERE date >= ?", [.real(date.timeIntervalSince1970)])
         forgetUnvisited()
