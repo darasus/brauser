@@ -9,10 +9,14 @@ struct SiteTiles: View {
     var body: some View {
         let _ = History.shared.version
         let sites = History.shared.topSites(columns * 2)
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(92), spacing: 10), count: columns), spacing: 12) {
-            ForEach(sites) { site in SiteTile(site: site) { model.go(to: site.url) } }
+        // Rows rather than a grid: a row that isn't full stays in the middle.
+        VStack(spacing: 16) {
+            ForEach(Array(stride(from: 0, to: sites.count, by: columns)), id: \.self) { start in
+                HStack(alignment: .top, spacing: 10) {
+                    ForEach(sites[start..<min(start + columns, sites.count)]) { site in SiteTile(site: site) { model.go(to: site.url) } }
+                }
+            }
         }
-        .fixedSize()
     }
 }
 
@@ -24,7 +28,7 @@ private struct SiteTile: View {
     var body: some View {
         Button(action: action) {
             VStack(spacing: 8) {
-                SiteIcon(url: site.icon)
+                SiteIcon(url: site.icon, letter: name.first)
                     .frame(width: 26, height: 26)
                     .frame(width: 58, height: 58)
                     .background(.white.opacity(hovered ? 0.95 : 0.82), in: .rect(cornerRadius: 17, style: .continuous))

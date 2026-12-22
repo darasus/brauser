@@ -16,7 +16,7 @@ struct AddressBar: View {
 
     /// The widest the bar gets.
     static let width: CGFloat = 600
-    private static let restingWidth: CGFloat = 440
+    static let restingWidth: CGFloat = 440
 
     private var spring: Animation { reduceMotion ? .easeOut(duration: 0.15) : .spring(response: 0.34, dampingFraction: 0.86) }
 
@@ -127,6 +127,7 @@ struct AddressBar: View {
 
             CompactSite(host: tab.host, local: isLocal ? tab.address : nil)
                 .fixedSize()
+                .opensBar(model)
                 .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { siteWidth = $0 }
                 .scaleEffect(compact ? 1 : 1.18)
                 .blur(radius: compact ? 0 : 4)

@@ -85,12 +85,37 @@ enum PageSetup {
           document.addEventListener('DOMContentLoaded', sampleSoon);
           addEventListener('load', () => { sampleSoon(); setTimeout(sampleSoon, 1500); });
           addEventListener('resize', sampleSoon);
+          // Light and dark, and what a click shows on the page without loading another.
+          matchMedia('(prefers-color-scheme: dark)').addEventListener('change', sampleSoon);
+          addEventListener('click', () => setTimeout(sampleSoon, 300), true);
         })();
         """,
         injectionTime: .atDocumentStart,
         forMainFrameOnly: true,
         in: world
     )
+
+    #if os(macOS)
+    /// Which link the pointer is on. Only real pointer moves count, not ones a page makes up.
+    private static let linkWatch = WKUserScript(
+        source: """
+        (() => {
+          const handler = window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.brauserPage;
+          if (!handler || window.__brauserLinks) return;
+          window.__brauserLinks = true;
+          let sent = '';
+          const send = (href) => { if (href !== sent) { sent = href; handler.postMessage({ type: 'link', href }); } };
+          document.addEventListener('mouseover', (e) => {
+            if (!e.isTrusted) return;
+            const link = e.composedPath().find((el) => (el instanceof HTMLAnchorElement || el instanceof HTMLAreaElement) && el.href);
+            send(link ? String(link.href).slice(0, 2000) : '');
+          }, { capture: true, passive: true });
+          document.documentElement.addEventListener('mouseleave', () => send(''));
+          addEventListener('blur', () => send(''));
+        })();
+        """,
+        injectionTime: .atDocumentEnd, forMainFrameOnly: true, in: world)
+    #endif
 
     /// Every page's scripts and the ears for their messages. One for all of them: a message
     /// says which page it came from, and windows that sites open get these without extra work.
@@ -109,6 +134,7 @@ enum PageSetup {
         content.removeAllUserScripts()
         for script in [autofillScript, passkeyScript, scrollWatch] { content.addUserScript(script) }
         #if os(macOS)
+        content.addUserScript(linkWatch)
         if DevMode.shared.isOn { content.addUserScript(jsonScript) }
         #endif
         hasScripts = true
@@ -155,6 +181,9 @@ final class PageEvents: NSObject, WKScriptMessageHandler {
         case "icon":
             let url = (body["href"] as? String).flatMap(URL.init(string:))
             if let url, url.scheme == "https" || url.scheme == "http", tab.iconURL != url { tab.iconURL = url }
+        case "link":
+            let link = (body["href"] as? String).flatMap(URL.init(string:)).map(Address.target)
+            if tab.link != link { tab.link = link }
         case "color":
             func part(_ key: String) -> Double { min(max((body[key] as? NSNumber)?.doubleValue ?? 1, 0), 1) }
             let color = PageColor(red: part("r"), green: part("g"), blue: part("b"))

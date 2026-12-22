@@ -46,6 +46,18 @@ enum Address {
         return text
     }
 
+    /// Where a link goes, for someone deciding whether to click it: as it is sent, so nothing in
+    /// it can pass for something else, and starting with the site.
+    static func target(_ url: URL) -> String {
+        // "bank.com@evil.org" goes to evil.org: the part before the @ is only a name to sign in with.
+        var parts = url.host() == nil ? nil : URLComponents(url: url, resolvingAgainstBaseURL: false)
+        parts?.percentEncodedUser = nil
+        parts?.percentEncodedPassword = nil
+        var text = parts?.string ?? url.absoluteString
+        for prefix in ["https://", "http://"] where text.hasPrefix(prefix) { text.removeFirst(prefix.count) }
+        return text.hasSuffix("/") && text.count(where: { $0 == "/" }) == 1 ? String(text.dropLast()) : text
+    }
+
     // MARK: Hosts
 
     static func isThisComputer(_ host: String) -> Bool {

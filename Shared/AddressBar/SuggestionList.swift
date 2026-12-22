@@ -76,6 +76,8 @@ struct SuggestionList: View {
 struct SiteIcon: View {
     let url: URL?
     var fallback = "globe"
+    /// Shown instead of the symbol, where there is room to tell sites apart.
+    var letter: Character?
     @State private var loaded: (url: URL, image: Image)?
 
     private static var cache: [URL: Image] = [:]
@@ -94,6 +96,8 @@ struct SiteIcon: View {
             if let image {
                 image.resizable().interpolation(.high).scaledToFit()
                     .clipShape(.rect(cornerRadius: 4, style: .continuous))
+            } else if let letter {
+                Text(String(letter).uppercased()).font(.system(size: 24, weight: .semibold, design: .rounded)).foregroundStyle(.secondary)
             } else {
                 Image(systemName: fallback).font(.system(size: 13, weight: .medium)).foregroundStyle(.secondary)
             }

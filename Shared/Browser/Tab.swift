@@ -40,6 +40,8 @@ final class Tab: Identifiable {
     }
     /// The page's colour at the bottom of what's showing (the fade under the bar takes it).
     var bottomColor: PageColor?
+    /// Where the link under the pointer goes.
+    var link: String?
     /// Scrolled down to read: the bar shrinks out of the way.
     var isScrolledDown = false
 
@@ -224,6 +226,7 @@ final class Tab: Identifiable {
         url = committed
         loads += 1
         isScrolledDown = false
+        link = nil
         judgeSecurity()
     }
 

@@ -62,6 +62,8 @@ the vault key is an ordinary file.
 
 **The list of tabs** sits on the window's frame: the page slides over to make room. When it is hidden, moving the pointer to the window's left edge brings it out for a moment. Drag tabs to reorder them, drag the list's right edge to resize it, click the speaker to silence a tab. Pinned tabs are the icons on top, the same in every window; closing one puts it back to where it was pinned. A tab from last time loads when you first look at it.
 
+**Links** show where they go in the page's corner while the pointer is on them.
+
 **Private windows** have cookies of their own, gone when the window closes, and leave out history, search suggestions, closed tabs and saving passwords.
 
 **Settings › General** has the default browser, the search engine, what opens at the start, and importing bookmarks from Chrome, Safari or an exported file.

@@ -71,6 +71,11 @@ struct RootView: View {
                     .allowsHitTesting(false)
             }
             .shadow(color: .black.opacity(0.22), radius: 8, y: 2)
+            .overlay(alignment: .bottomLeading) {
+                LinkTarget(link: tab.problem == nil && !tab.isBlank ? tab.link : nil,
+                           // Beside the bar, not under it.
+                           width: max(170, (pageSize.width - AddressBar.restingWidth) / 2 - 24))
+            }
             // Saved passwords and passkeys under the sign-in field that has focus.
             .overlay(alignment: .topLeading) { AutofillMenuView(tabID: tab.id) }
             .onGeometryChange(for: CGSize.self) { $0.size } action: { pageSize = $0 }
@@ -236,6 +241,39 @@ extension RootView {
     }
 }
 #endif
+
+/// Where the link under the pointer goes, in the page's corner. It waits a moment, so moving
+/// across a page full of links doesn't flicker.
+private struct LinkTarget: View {
+    let link: String?
+    let width: CGFloat
+    @State private var shown: String?
+
+    var body: some View {
+        ZStack(alignment: .bottomLeading) {
+            if let shown {
+                Text(shown)
+                    .font(.system(size: 12, weight: .medium))
+                    .lineLimit(1)
+                    .truncationMode(.tail)
+                    .padding(.horizontal, 11)
+                    .frame(height: 26)
+                    .background(.regularMaterial, in: .capsule)
+                    .overlay { Capsule().strokeBorder(.primary.opacity(0.1), lineWidth: 1) }
+                    .frame(maxWidth: width, alignment: .leading)
+                    .padding(10)
+                    .transition(.opacity)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+        .animation(.easeOut(duration: 0.12), value: shown)
+        .task(id: link) {
+            try? await Task.sleep(for: .milliseconds(link == nil ? 120 : shown == nil ? 160 : 0))
+            if !Task.isCancelled { shown = link }
+        }
+    }
+}
 
 /// The border around the page. It takes the site's theme colour when there is one,
 /// otherwise Brauser's own gradient. Dragging it moves the window.

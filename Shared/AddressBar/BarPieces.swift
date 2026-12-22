@@ -39,6 +39,7 @@ struct SiteLabel: View {
         .lineLimit(1)
         .truncationMode(.middle)
         .contentTransition(.interpolate)
+        .opensBar(model)
     }
 
     /// Sent in the open. A page on this computer goes nowhere, so that is fine.
@@ -64,6 +65,15 @@ struct ChipLabel: View {
 }
 
 extension View {
+    /// The bar's text is what VoiceOver finds; there it is the button that opens the bar.
+    func opensBar(_ model: AppModel) -> some View {
+        self
+            .accessibilityElement(children: .combine)
+            .accessibilityAddTraits(.isButton)
+            .accessibilityHint("Opens the address bar")
+            .accessibilityAction { model.bar.open() }
+    }
+
     /// A small glass action pill around a `ChipLabel`.
     func chip(id: String, in namespace: Namespace.ID) -> some View {
         self

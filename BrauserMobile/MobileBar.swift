@@ -72,6 +72,7 @@ struct MobileBar: View {
                     .foregroundStyle(.primary.opacity(0.75))
                     .lineLimit(1)
                     .truncationMode(.middle)
+                    .opensBar(model)
                     .transition(.blurReplace)
             } else {
                 content

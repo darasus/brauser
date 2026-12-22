@@ -52,6 +52,14 @@ struct ReviewTests {
         #expect(tab.loads == loads)
     }
 
+    @Test func linksShowWhereTheyReallyGo() {
+        func target(_ text: String) -> String { Address.target(URL(string: text)!) }
+        #expect(target("https://example.com/") == "example.com")
+        #expect(target("https://bank.com:443@evil.org/x") == "evil.org/x")
+        #expect(target("https://xn--pple-43d.com/a%E2%80%AEb") == "xn--pple-43d.com/a%E2%80%AEb")
+        #expect(target("mailto:a@b.c") == "mailto:a@b.c")
+    }
+
     @Test func passwordsOnlyGoToTheirOwnDocument() async throws {
         let tab = try await PageTests.page("<form><input name=user type=email><input type=password></form>", in: BrowserModel())
         #expect(try await tab.run("return window.__brauserPasswords.fill('me', 'secret', 'another')") as? Bool == false)
