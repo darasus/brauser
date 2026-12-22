@@ -1,10 +1,9 @@
 # Brauser
 
-A voice-first macOS browser. One full-screen page, one floating Liquid Glass prompt.
-Talk to it and it navigates, searches and works the page for you, silently. It only speaks when you ask it something.
+A browser for macOS, with an iPhone and iPad app beside it. The page fills the window, one glass address bar floats over it, and the tabs sit down the side.
+Pages render in WebKit, the engine Safari uses.
 
-Voice runs on OpenAI's Realtime API (`gpt-realtime-2.1`) over a WebSocket: it hears you, calls browser tools, and can look at a screenshot of the page.
-Pages render in WebKit. Simple typed commands ("back", "scroll down", "open github") run locally without the model. A typed address just opens. Anything else you type goes to the model for one answer; the microphone only comes on from the voice button or ⌥ Space.
+Earlier versions were controlled by voice. The last one is at the tag `last-with-voice`.
 
 ## Run
 
@@ -21,11 +20,9 @@ xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD 
 open build/DD/Build/Products/Debug/Brauser.app
 ```
 
-Needs macOS 26+ (iOS 26+ for the iPhone app), Xcode 26+ and an OpenAI API key. The first time you start voice it asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
+Needs macOS 26+ (iOS 26+ for the iPhone app) and Xcode 26+.
 
-Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
-
-Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) to go full screen; `--args -startFullScreen YES` opens it that way.
+Brauser opens as a normal window. Press ⌃⌘F to go full screen; `--args -startFullScreen YES` opens it that way.
 
 ## On the iPhone and iPad
 
@@ -34,10 +31,10 @@ xcodebuild -project Brauser.xcodeproj -scheme BrauserMobile -destination 'generi
 ```
 
 Or pick the **BrauserMobile** scheme in Xcode and run it on a simulator or a device. It is the same
-browser under a phone's screens: the page edge to edge, a glass input bar at the bottom with the
-voice button beside it, and a small pill with the site's name while you read. Tap the input to type;
-a row above it has **Tabs**, **New Tab** and **More** (back, forward, reload, copy link, passwords,
-the OpenAI key, help). Tabs open as a sheet: tap one to go to it, swipe to close it. Saved passwords
+browser under a phone's screens: the page edge to edge, a glass address bar at the bottom,
+and a small pill with the site's name while you read. Tap the bar to type;
+a row above it has **Tabs**, **New Tab** and **More** (back, forward, reload, find, history, bookmarks,
+downloads, passwords). Pinned tabs, bookmarks and history are kept on the phone itself. Tabs open as a sheet: tap one to go to it, swipe to close it. Saved passwords
 and passkeys work as on the Mac, behind Face ID. The iOS Simulator has no Secure Enclave, so there
 the vault key is an ordinary file.
 
@@ -45,50 +42,71 @@ the vault key is an ordinary file.
 
 | Key | Does |
 |---|---|
-| Microphone button beside the input, or ⌥ Space | Start listening; the button turns into a red stop button, which stops it (it also stops by itself after 2 minutes of quiet) |
-| Click the capsule or ⌘ L | Type; also shows Copy Link, New Tab, Tabs |
-| Tabs chip or ⌘ S | Show / hide the list of tabs down the left side |
-| Drag the list's right edge | Make the list of tabs wider or narrower (double-click for the usual width) |
-| Esc | Stop it talking, or stop listening |
+| Click the bar or ⌘ L | Type an address or a search |
+| ⌘ T | The same, in a new tab. The tab is made once there is somewhere to go |
+| ⌘ Return, ⌘-click | Open in a new tab |
+| ⌘ W, ⇧⌘ T | Close a tab, bring the last closed tab or window back |
+| ⌘ 1 … ⌘ 9, ⌃ Tab | Go to a tab (⌘ 9 is the last), the next one |
+| ⌘ N, ⇧⌘ N | New window, new private window |
+| ⌘ S | Show or hide the list of tabs |
+| ⌘ F, ⌘ G | Find on the page, the next match |
+| ⌘ +, ⌘ −, ⌘ 0 | Zoom, kept for each site |
+| ⌘ D, ⌥⌘ B, ⌘ Y | Bookmark the page, show bookmarks, show history |
 | ⌥⌘ L | Downloads |
-| ⌘ / | What can I say? |
+| ⌘ P, ⌘ O | Print, open a file |
+| Esc | Close what is open above the bar |
 
-While you read, the page blurs and fades into its own colour under the input, as in Safari on iPhone: a small page script reads the colour at the bottom of what's showing, so a dark footer gets a dark fade.
-Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top, or opening a page brings it back. It stays small at the end of a page. Click the pill to type.
-The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`, reached through `WebPage`'s stored web view by reflection (`Tab.reserveBottomSpace`); if a WebKit update renames that property, pages end under the input again and nothing else breaks.
+**The address bar** suggests while you type: open tabs, bookmarks, visited pages, things Brauser can do ("downloads", "private") and what the search engine suggests. The first line is what Return does, and the rest of an address you know is filled in behind the cursor (Tab or → takes it). Pages count more the more often, and the more lately, you used them. Suggestions from the search engine can be turned off in Settings; addresses are never sent, and private windows send nothing.
 
-The list of tabs sits on the window's frame, like Dia's: the page slides over to make room and the input stays centred over the page. Click a tab to switch, the × that appears under the pointer to close it, **New Tab** at the top to add one; right-click for Close Other Tabs and Copy Link. Each row shows the site's icon (read from the page) or a spinner while it loads. Whether the list is open is remembered.
+**At rest** the bar shows the site; the buttons for back, forward and more come when the pointer is near. While you read, the page blurs and fades into its own colour under it, and scrolling down reshapes it into a small pill with the site's name. The page keeps 84 points free at its end (`WKWebView.obscuredContentInsets`), so a site's footer scrolls clear of the bar.
 
-Talk normally: “open the verge”, “search youtube for lofi and play the first one”, “scroll to the reviews”,
-“what's this page about?”, “what do you see?”, “open wikipedia in a new tab”, “pause the video”.
+**The list of tabs** sits on the window's frame: the page slides over to make room. When it is hidden, moving the pointer to the window's left edge brings it out for a moment. Drag tabs to reorder them, drag the list's right edge to resize it, click the speaker to silence a tab. Pinned tabs are the icons on top, the same in every window; closing one puts it back to where it was pinned. A tab from last time loads when you first look at it.
 
-How it behaves:
-- It acts without talking. A short status ("Done", "No results") shows in the capsule.
-- It speaks only when you ask a question or ask it to explain, describe or read something, and keeps it to a sentence or two.
-- While it talks, start speaking to cut it off.
-- Clicking anything that looks like buying, sending or deleting, and submitting a form that isn't a search, asks “yes / no” first. The app checks your answer itself; the model can't confirm on your behalf.
+**Links** show where they go in the page's corner while the pointer is on them.
+
+**Private windows** have cookies of their own, gone when the window closes, and leave out history, search suggestions, closed tabs and saving passwords.
+
+**Settings › General** has the default browser, the search engine, what opens at the start, and importing bookmarks from Chrome, Safari or an exported file.
+
+## Developer Mode
+
+Off until you turn it on, in Settings › Developer or by typing "developer" in the bar. Brauser offers it once, the first time you open a page on this computer.
+
+- **Localhost stands out.** Pages on this computer (`localhost`, `*.localhost`, `127.0.0.1`, `[::1]`) are orange in the address bar and the list of tabs, with their port as a badge. The bar turns orange while you type, too.
+- **Develop menu.** Web Inspector (⌥⌘ I), console (⌥⌘ J), pick an element (⌥⌘ C), reload ignoring the cache (⇧⌘ R), clear this site's data, and page sizes of an iPhone and an iPad.
+- **Start page.** Lists the web servers running on this Mac. Brauser only knocks on the usual ports while that page is open, and asks each server for its page once.
+- **JSON** shows as a tree that folds, with numbers exactly as they were sent.
+
+A page on this computer that isn't up yet opens by itself once its server starts; that works without Developer Mode.
+
+The inspector, muting and the "Print" button of a page use WebKit calls that aren't public. Each is looked up before it is used, so one that disappears takes only its own feature with it. None of them are in the iPhone app.
 
 ## Passwords and passkeys
 
 Brauser has its own password manager; it doesn't run browser extensions.
 
 - **Filling.** Click a sign-in field and the saved logins for that site show in a small menu under it (arrow keys and Return work too). Picking one asks for Touch ID (or the Mac's password), then fills the account and password. One check covers the next five minutes; sleep or a locked screen ends it. Logins saved on `accounts.example.com` are offered across `example.com`.
-- **Saving.** After you sign in, a card above the prompt asks **Save** / **Not Now** / **Never for This Site**, or **Update** when the password changed. Two-step sign-ins (account first, password on the next page) are put together.
+- **Saving.** After you sign in, a card above the bar asks **Save** / **Not Now** / **Never for This Site**, or **Update** when the password changed. Two-step sign-ins (account first, password on the next page) are put together.
 - **New passwords.** On sign-up and change-password fields the menu offers **Use Strong Password** (Safari-style, `abcdef-ghijk2-mnopQr`).
 - **Passkeys.** Brauser is the passkey authenticator itself: `Passkeys.js` answers `navigator.credentials.create/get` and Brauser makes and uses ES256 keys after Touch ID. Brauser builds the signed client data from the page's real origin (from WebKit, not the page), and only for an RP ID that belongs to that page. Sites that offer passkeys in the sign-in field (`mediation: "conditional"`) get them in the same menu as passwords; a "Sign in with a passkey" button asks directly, with a card when there's more than one account. Passkeys are kept on this Mac only (no sync, so sites see them as not backed up) and use "none" attestation.
 - **Settings › Passwords** (⌘ ,) lists everything, shows or copies a password after Touch ID (the clipboard clears after a minute), deletes, and imports CSV exports from Chrome, Safari / Passwords, 1Password, Bitwarden, Firefox and Edge.
 
 Everything is in one file, `Application Support/Brauser/Passwords/vault` in the app's container, sealed with AES-GCM. Its key comes from a Secure Enclave key (in `vault-key`) and only this Mac's Secure Enclave can use it, so the two files are useless anywhere else. The page script (`Autofill.js`) runs in Brauser's own content world, so pages can't see or call it; it and passkeys work in the top frame only.
 
-Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `-selfTestURL https://…` (loads a page and logs the sign-in fields found, the vault and the menu) and with it `-selfTestJS "…"` (runs that on the page; it may `await`).
+Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `-selfTestURL https://…` (loads a page and logs the sign-in fields found, the vault and the menu) and with it `-selfTestJS "…"` (runs that on the page; it may `await`) or `-selfTestAction inspector` (runs one of the bar's actions).
+
+## Pages
+
+- **Links.** ⌘-click or the middle button opens a link in a tab behind this one, with ⇧ in front. Links and scripts that open a new window get a tab beside the page, still tied to it, so "Sign in with…" windows work. Closing it goes back to the page it came from. Windows no click asked for are blocked.
+- **Questions.** A page's messages, its camera and microphone requests, sites that ask for a name and password, and links to other apps show in the card above the bar, with the site's real name.
+- **Errors.** A page that can't open says why and what to do. For a certificate that can't be trusted, **More…** offers to open it anyway, for that exact certificate until you quit. A page that crashes loads again by itself once.
 
 ## Downloads
 
-A link to a file, or a page that hands one over, downloads it. A small pill above the input shows it for a moment when it starts, finishes or fails; click the pill for the whole list. The list is also under the **Downloads** chip (Mac, once there is something in it), **More › Downloads** (iPhone), ⌥⌘ L, or "show my downloads". "Download this" saves the page or file that is open, such as a PDF.
+A link to a file, or a page that hands one over, downloads it. A small pill above the bar shows it for a moment when it starts, finishes or fails; click the pill for the whole list. The list is also under the **Downloads** chip (Mac, once there is something in it), **More › Downloads** (iPhone) and ⌥⌘ L.
 
 On the Mac files go to the Downloads folder; on the iPhone to Brauser's folder in the Files app. A file is written somewhere else first and moved when it is complete, and never replaces one that is there. Nothing opens by itself, and macOS checks a downloaded app before it first runs, as with any browser. A failed download starts again from the beginning. Quitting stops the ones that are running.
 
-`WebPage` can answer "download this" but doesn't hand over the download that follows, so `DownloadCatcher` stands in front of its navigation delegate, reached by reflection (`Tab.webView`). The test `aPageCanSaveAFile` goes the whole way through WebKit and fails if an update closes that way.
 
 ## Updates
 
@@ -156,29 +174,29 @@ The Mac app and the iPhone and iPad app are two targets in one project. `Shared`
 into both; each app's own folder holds only its screens.
 
 ```
-Shared/App           AppModel (prompt state, typed commands, voice), CommandRunner
-Shared/Browser       tabs (WebPage per tab), URL resolution for spoken site names
-Shared/Prompt        PromptPieces (what the input shows, the voice button, chips, the fade under it), CardView (summary / confirm / help / API key)
-Shared/Realtime      RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
-Shared/Voice         Speaker (system voice fallback)
-Shared/Intent        BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
-Shared/PageControl   PageAgent.js (runs in its own content world), PageBridge
-Shared/StartPage     mesh-gradient start page
+Shared/App           AppModel (one window), BrowserAction (what the bar and the menus can do)
+Shared/AddressBar    BarModel (the open bar), Suggestions (what the typed text may mean), SuggestionList, BarPieces, CardView
+Shared/Browser       BrowserModel (a window's tabs), Tab (owns a WKWebView), Address (what was typed: an address or a search)
+Shared/Page          one page: PageScripts (setup and Brauser's scripts), PageDelegate (links, popups, permissions, sign-in), PageQuestion (dialogs), PageProblem (error pages), PageFind and Find.js, Zoom, PageWebView, WebKitExtras (calls that aren't public)
+Shared/Library       History and Database (SQLite), Bookmarks, BookmarkImport, Pins, Session (windows of last time), ClearData, LibraryView
+Shared/Developer     DevMode, LocalServers, DeviceSize, JSON.js
+Shared/StartPage     the start page and its sites
 Shared/Passwords     PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
-Shared/Downloads     Downloads (the list and WebKit's download delegate), PageNavigation (what is a download, DownloadCatcher), DownloadViews
+Shared/Downloads     Downloads (the list and WebKit's download delegate), DownloadViews
 Shared/Platform.swift  the few calls that differ between the Mac and the iPhone (clipboard, images)
 
-Brauser/             macOS only: BrauserApp (menus), RootView (Arc-style frame), GlassPrompt (the capsule), TabsSidebar, Updates (Sparkle)
-BrauserMobile/       iOS only: MobileRootView (page and start page), MobilePrompt (the bottom bar), MobileSheets (tabs, passwords)
-BrauserTests         FastMatcher, URLResolver, fallback, tool schema, vault, site matching, WebAuthn, download tests (run in the Mac app)
+Brauser/             macOS only: Windows (makes the windows), BrowserCommands (menus), RootView (the frame around the page), AddressBar, TabsSidebar, Developer (inspector, Develop menu), settings, Updates (Sparkle)
+BrauserMobile/       iOS only: MobileRootView, MobileBar (the bottom bar), MobileSheets (tabs, history and bookmarks, passwords)
+BrauserTests         run in the Mac app
 ```
+
+What Brauser remembers is in `Application Support/Brauser` in the app's container: `history.sqlite`, `bookmarks.json`, `pins.json`, `session.json` and the password vault.
 
 The Xcode project is generated from `project.yml` and isn't committed.
 
 ## Known gaps
 
-- Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
-- Speaking costs money per minute of audio. The session closes after 2 minutes of quiet; ⌥ Space reconnects.
-- The instant typed-phrase matcher is English; everything else, in any language, goes to the model.
-- No history or bookmarks yet.
+- Sites can't ask for your location or send notifications: WebKit doesn't offer those to apps.
+- No sync between devices, no browser extensions and no ad blocking.
+- On the iPhone there are no private tabs yet, and Developer Mode is Mac only.
 - Passwords can't be edited or added by hand in Settings yet, only saved while signing in or imported. Sign-in forms inside frames aren't filled.

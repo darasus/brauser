@@ -46,24 +46,24 @@ struct DownloadTests {
             let headers = disposition.map { ["Content-Disposition": $0] } ?? [:]
             return try #require(HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: headers))
         }
-        #expect(try !PageNavigation.isDownload(response(200, nil), canShow: true))
-        #expect(try PageNavigation.isDownload(response(200, nil), canShow: false))
-        #expect(try PageNavigation.isDownload(response(200, "Attachment; filename=a.pdf"), canShow: true))
-        #expect(try !PageNavigation.isDownload(response(200, "inline; filename=attachment.pdf"), canShow: true))
-        #expect(try !PageNavigation.isDownload(response(404, "attachment"), canShow: false))
+        #expect(try !PageDelegate.isDownload(response(200, nil), canShow: true))
+        #expect(try PageDelegate.isDownload(response(200, nil), canShow: false))
+        #expect(try PageDelegate.isDownload(response(200, "Attachment; filename=a.pdf"), canShow: true))
+        #expect(try !PageDelegate.isDownload(response(200, "inline; filename=attachment.pdf"), canShow: true))
+        #expect(try !PageDelegate.isDownload(response(404, "attachment"), canShow: false))
     }
 
-    /// The whole way through WebKit. This is the test that fails if an update of WebKit closes
-    /// the way Brauser gets at a page's downloads (`Tab.webView`, `DownloadCatcher`).
+    /// The whole way through WebKit.
     @Test func aPageCanSaveAFile() async throws {
         let folder = try Self.folder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let downloads = Downloads(folder: folder, defaults: nil)
         let tab = Tab(downloads: downloads)
-        for try await _ in tab.page.load(html: "<a id=a download='note.txt'>save</a>", baseURL: URL(string: "https://example.com")!) {}
+        tab.makePage().loadHTMLString("<a id=a download='note.txt'>save</a>", baseURL: URL(string: "https://example.com")!)
+        try await Self.wait { !tab.isLoading && tab.url != nil }
 
         for count in 1...2 {
-            _ = try await tab.page.callJavaScript("""
+            _ = try await tab.run("""
             const a = document.getElementById('a');
             a.href = URL.createObjectURL(new Blob(['hello'], { type: 'text/plain' }));
             a.click();
@@ -74,7 +74,7 @@ struct DownloadTests {
         let file = try #require(downloads.items.first?.file)
         #expect(try String(contentsOf: file, encoding: .utf8) == "hello")
         // The page itself is still there, and still works.
-        #expect(try await tab.page.callJavaScript("return document.body.innerText") as? String == "save")
+        #expect(try await tab.run("return document.body.innerText") as? String == "save")
     }
 
     static func folder() throws -> URL {

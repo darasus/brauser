@@ -10,6 +10,8 @@
 
   // Fields that were password fields at some point: "show password" buttons turn them into text.
   const passwordFields = new WeakSet();
+  // Names this one document, so what was picked for it can't end up in the page that replaced it.
+  const documentID = Array.from(crypto.getRandomValues(new Uint32Array(4)), (n) => n.toString(36)).join('');
   let active = null;      // the sign-in field the menu is for
   let activeKind = null;
   let menuOpen = false;
@@ -83,7 +85,7 @@
     active = el;
     activeKind = kind;
     if (isPassword(el)) passwordFields.add(el);
-    post({ type: 'focus', kind, rect: rectOf(el), viewport: { w: innerWidth, h: innerHeight } });
+    post({ type: 'focus', kind, document: documentID, rect: rectOf(el), viewport: { w: innerWidth, h: innerHeight } });
   };
 
   const dismiss = () => {
@@ -144,7 +146,8 @@
     el.dispatchEvent(new Event('change', { bubbles: true }));
   };
 
-  const fill = (username, password) => {
+  const fill = (username, password, forDocument) => {
+    if (forDocument !== documentID) return false;
     const el = active && active.isConnected ? active : document.activeElement;
     const root = scopeOf(el);
     const passwords = passwordsIn(root);

@@ -64,15 +64,6 @@ enum Device {
             #endif
         }
     }()
-
-    /// Re-encodes an image the page exported as a JPEG, smaller to send.
-    static func jpeg(from data: Data, quality: CGFloat = 0.7) -> Data? {
-        #if os(macOS)
-        NSBitmapImageRep(data: data)?.representation(using: .jpeg, properties: [.compressionFactor: quality])
-        #else
-        UIImage(data: data)?.jpegData(compressionQuality: quality)
-        #endif
-    }
 }
 
 /// The Mac's list of tabs: how wide it starts and how far it can be dragged.
@@ -92,5 +83,10 @@ extension Glass {
     /// rather than clear and dark text stays readable over busy or dark pages.
     static var readable: Glass {
         .regular.tint(.white.opacity(0.6))
+    }
+
+    /// The same glass for a page on this computer, in Developer Mode.
+    static var local: Glass {
+        .regular.tint(Color(red: 1, green: 0.8, blue: 0.56).opacity(0.85))
     }
 }
