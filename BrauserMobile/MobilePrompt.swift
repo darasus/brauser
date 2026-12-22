@@ -31,6 +31,11 @@ struct MobilePrompt: View {
                 } else if model.phase == .typing {
                     MobileActions(model: model, sheet: $sheet, glass: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if let item = Downloads.shared.highlight {
+                    DownloadPill(item: item, model: model)
+                        .glassEffect(.readable.interactive(), in: .capsule)
+                        .glassEffectID("download", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
                 }
                 HStack(spacing: 10) {
                     capsule(compact: compact)
@@ -54,6 +59,8 @@ struct MobilePrompt: View {
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
+        .animation(spring, value: Downloads.shared.highlight?.id)
+        .animation(spring, value: Downloads.shared.highlight?.state)
         .animation(.promptReshape, value: compact)
         .onChange(of: model.phase) { _, phase in
             fieldFocused = phase == .typing
@@ -167,6 +174,7 @@ private struct MobileActions: View {
                     Button("Copy Link", systemImage: "link") { model.copyLink() }
                     Divider()
                 }
+                Button("Downloads", systemImage: "arrow.down.circle") { model.showDownloads() }
                 Button("Passwords", systemImage: "key") { show(.passwords) }
                 Button("OpenAI API Key", systemImage: "waveform") {
                     model.endTyping()

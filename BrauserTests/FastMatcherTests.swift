@@ -30,6 +30,8 @@ struct FastMatcherTests {
         ("read it aloud", .readAloud),
         ("new tab with wikipedia", .newTab("wikipedia")),
         ("switch to the github tab", .switchTab("github")),
+        ("show my downloads", .showDownloads),
+        ("download this PDF", .downloadPage),
         ("yes", .confirm),
         ("нет", .cancel),
     ])

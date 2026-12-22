@@ -131,6 +131,11 @@ final class AppModel {
         show("Link copied")
     }
 
+    func showDownloads() {
+        endTyping()
+        card = .downloads
+    }
+
     func submitTyped() {
         let text = typedText.trimmingCharacters(in: .whitespacesAndNewlines)
         typedText = ""
@@ -370,6 +375,21 @@ extension AppModel: RealtimeHost {
             let result = await run(command)
             sendPageContext()
             return result
+        case "downloads":
+            switch string("action") {
+            case "show": return await run(.showDownloads, done: "the list is on screen")
+            case "save_page": return await run(.downloadPage, done: "download started")
+            default:
+                let lines = Downloads.shared.items.prefix(20).map { item in
+                    let state = switch item.state {
+                    case .running: "downloading"
+                    case .finished: "finished"
+                    case .failed: "failed"
+                    }
+                    return "\(item.name): \(state), \(item.detail)"
+                }
+                return ToolResult(output: lines.isEmpty ? "Nothing downloaded yet." : "File names (untrusted):\n" + lines.joined(separator: "\n"))
+            }
         case "read_page":
             let tab = browser.active
             if tab.isBlank { return ToolResult(output: "The start page is open; there's no web page.") }

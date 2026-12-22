@@ -86,6 +86,8 @@ enum BrowserTools {
                  ["action": string("What to do.", enum: ["new", "close", "next", "previous", "switch"]),
                   "target": string("For new: optional site to open. For switch: the tab's site or title.")],
                  required: ["action"]),
+        function("downloads", "Downloaded files. list: what was downloaded and how far it is. show: open the list on screen. save_page: download the page or file that is open now, such as a PDF. To download a file a page links to, click its link instead.",
+                 ["action": string("What to do.", enum: ["list", "show", "save_page"])], required: ["action"]),
         function("read_page", "Get the current page's title, address and main text, to answer questions about it."),
         function("look_at_page", "See a screenshot of the visible part of the page, for visual questions."),
         function("speak", "Say something out loud to the user. Only for answers they asked for, or to explain a failure.",

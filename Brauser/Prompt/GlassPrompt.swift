@@ -48,6 +48,11 @@ struct GlassPrompt: View {
                     PromptActions(model: model, glass: glass)
                         .hitArea("actions", in: $hitAreas)
                         .transition(.blurReplace.combined(with: .scale(0.85, anchor: .bottom)))
+                } else if let item = Downloads.shared.highlight {
+                    DownloadPill(item: item, model: model)
+                        .glassEffect(.readable.interactive(), in: .capsule)
+                        .glassEffectID("download", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.85, anchor: .bottom)))
                 }
                 capsule
                     .hitArea("capsule", in: $hitAreas)
@@ -66,6 +71,8 @@ struct GlassPrompt: View {
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
+        .animation(spring, value: Downloads.shared.highlight?.id)
+        .animation(spring, value: Downloads.shared.highlight?.state)
         .onChange(of: model.phase) { _, phase in
             fieldFocused = phase == .typing
         }
@@ -226,6 +233,11 @@ private struct PromptActions: View {
                 ChipLabel(title: model.showsTabs ? "Hide Tabs" : tabsTitle, icon: "sidebar.left")
             }
             .chip(id: "tabs", in: glass)
+
+            if !Downloads.shared.items.isEmpty {
+                Button { model.showDownloads() } label: { ChipLabel(title: "Downloads", icon: "arrow.down.circle") }
+                    .chip(id: "downloads", in: glass)
+            }
         }
     }
 }

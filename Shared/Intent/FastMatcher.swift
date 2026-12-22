@@ -115,6 +115,9 @@ enum FastMatcher {
         add(.nextTab, "next tab")
         add(.previousTab, "previous tab", "last tab")
         add(.playPause, "play", "pause", "play video", "pause video", "resume", "play the video", "pause the video")
+        add(.showDownloads, "downloads", "show downloads", "show my downloads", "open downloads", "my downloads")
+        add(.downloadPage, "download this", "download this page", "download this file", "download this pdf",
+            "download the pdf", "download the file", "save this file", "save this pdf")
         add(.toggleFullScreen, "full screen", "fullscreen", "exit full screen", "toggle full screen", "leave full screen")
         add(.help, "help", "what can i say", "commands", "show commands", "what can you do")
         add(.submit, "submit", "submit form", "submit the form", "press enter", "hit enter", "enter", "go")
