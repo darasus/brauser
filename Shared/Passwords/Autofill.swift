@@ -55,12 +55,13 @@ final class Autofill {
     private(set) var menu: AutofillMenu?
     /// On the iPhone: the saved passwords screen is wanted (from the menu's "Passwords…").
     var showPasswords = false
-    /// "Save this password?", shown above the prompt.
+    /// "Save this password?", shown above the bar.
     private(set) var offer: SaveOffer?
     private(set) var choice: PasskeyChoice?
 
-    /// Shows a short message in the prompt.
-    @ObservationIgnored var onStatus: (String) -> Void = { _ in }
+    /// The windows the offer and the choice belong to: only those show them.
+    private(set) weak var offerWindow: BrowserModel?
+    private(set) weak var choiceWindow: BrowserModel?
     @ObservationIgnored private weak var menuPage: PageAutofill?
     @ObservationIgnored private var offerTask: Task<Void, Never>?
     @ObservationIgnored private var choiceContinuation: CheckedContinuation<SavedPasskey?, Never>?
@@ -168,7 +169,7 @@ final class Autofill {
                 await page.finishConditional(with: passkey)
             case .strongPassword(let password):
                 if await fill(tab, username: nil, password: password) {
-                    onStatus("Strong password filled. Brauser saves it when you sign up.")
+                    tab.browser?.say("Strong password filled. Brauser saves it when you sign up.")
                 }
             }
         }
@@ -178,21 +179,21 @@ final class Autofill {
         var arguments: [String: Any] = [:]
         arguments["u"] = username ?? NSNull()
         arguments["p"] = password ?? NSNull()
-        let filled = try? await tab.page.callJavaScript(
+        let filled = try? await tab.run(
             "return window.__brauserPasswords ? window.__brauserPasswords.fill(u, p) : false",
-            arguments: arguments, contentWorld: PageBridge.world
+            arguments
         )
         return filled as? Bool ?? false
     }
 
     /// Tells the page script whether arrow keys and Return belong to the menu.
     private func syncMenuState() {
-        guard let page = menuPage?.tab?.page else { return }
+        guard let tab = menuPage?.tab else { return }
         let open = menu != nil, selected = menu?.selection != nil
         Task {
-            _ = try? await page.callJavaScript(
+            _ = try? await tab.run(
                 "window.__brauserPasswords && window.__brauserPasswords.setMenu(open, selected)",
-                arguments: ["open": open, "selected": selected], contentWorld: PageBridge.world
+                ["open": open, "selected": selected]
             )
         }
     }
@@ -202,12 +203,15 @@ final class Autofill {
     func signedIn(_ page: PageAutofill, host: String, username: String, password: String) {
         var username = username
         if username.isEmpty, let earlier = page.recentUsername(for: host) { username = earlier }
-        guard let next = vault.offer(site: host, username: username, password: password) else { return }
+        // A private window leaves nothing behind that wasn't asked for.
+        guard page.tab?.isPrivate != true, let next = vault.offer(site: host, username: username, password: password) else { return }
         // A click and the form's submit often both report one sign-in; the last one wins.
+        let window = page.tab?.browser
         offerTask?.cancel()
         offerTask = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(500))
             guard !Task.isCancelled else { return }
+            self?.offerWindow = window
             self?.offer = next
         }
     }
@@ -216,7 +220,7 @@ final class Autofill {
         guard let offer else { return }
         vault.accept(offer)
         self.offer = nil
-        if case .update = offer { onStatus("Password updated") } else { onStatus("Password saved") }
+        if case .update = offer { offerWindow?.say("Password updated") } else { offerWindow?.say("Password saved") }
     }
 
     func neverSave() {
@@ -236,7 +240,7 @@ final class Autofill {
         case .create:
             let existing = vault.passkeys(for: request.rpID)
             if existing.contains(where: { request.excluded.contains($0.credentialID) }) {
-                onStatus("You already have a passkey for this account in Brauser")
+                page.tab?.browser?.say("You already have a passkey for this account in Brauser")
                 return WebAuthn.Failure.invalidState.reply
             }
             let account = request.userName.isEmpty ? request.displayName : request.userName
@@ -246,10 +250,10 @@ final class Autofill {
             do {
                 let (passkey, reply) = try request.register()
                 vault.add(passkey)
-                onStatus("Passkey saved for \(request.rpID)")
+                page.tab?.browser?.say("Passkey saved for \(request.rpID)")
                 return reply
             } catch let failure as WebAuthn.Failure {
-                onStatus(failure.message)
+                page.tab?.browser?.say(failure.message)
                 return failure.reply
             } catch {
                 return WebAuthn.Failure.notAllowed.reply
@@ -258,7 +262,7 @@ final class Autofill {
         case .get:
             let candidates = vault.passkeys(for: request.rpID, allowed: request.allowed)
             guard !candidates.isEmpty else {
-                onStatus("No passkey for \(request.rpID) in Brauser")
+                page.tab?.browser?.say("No passkey for \(request.rpID) in Brauser")
                 return WebAuthn.Failure.notAllowed.reply
             }
             let chosen: SavedPasskey?
@@ -294,6 +298,7 @@ final class Autofill {
         finishChoice(nil)
         return await withCheckedContinuation { continuation in
             choiceContinuation = continuation
+            choiceWindow = tab.browser
             choice = PasskeyChoice(tabID: tab.id, requestID: request.requestID, rpID: request.rpID, passkeys: passkeys)
         }
     }
@@ -311,6 +316,9 @@ final class Autofill {
 
     // MARK: Elsewhere
 
+    func offer(for browser: BrowserModel) -> SaveOffer? { offerWindow === browser ? offer : nil }
+    func choice(for browser: BrowserModel) -> PasskeyChoice? { choiceWindow === browser ? choice : nil }
+
     /// Escape: close whatever the password manager shows.
     func cancel() {
         closeMenu()
@@ -319,6 +327,11 @@ final class Autofill {
     }
 
     func tabChanged() { closeMenu() }
+
+    func closed(_ page: PageAutofill) {
+        fieldLeft(page)
+        if let choice, choice.tabID == page.tab?.id { finishChoice(nil) }
+    }
 }
 
 /// A WebAuthn answer, carried across `await`s.
@@ -345,10 +358,10 @@ final class PageAutofill {
         let host = SiteDomain.normalized(host)
         switch body["type"] as? String {
         case "focus":
-            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = Self.rect(body["rect"]) else { return }
+            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = place(body["rect"]) else { return }
             autofill.fieldFocused(self, kind: kind, field: rect, host: host)
         case "move":
-            if let rect = Self.rect(body["rect"]) { autofill.fieldMoved(self, to: rect) }
+            if let rect = place(body["rect"]) { autofill.fieldMoved(self, to: rect) }
         case "dismiss":
             autofill.fieldLeft(self)
         case "key":
@@ -361,6 +374,12 @@ final class PageAutofill {
         default:
             break
         }
+    }
+
+    /// Where a field is on screen: the page measures in its own points, which zoom makes bigger.
+    private func place(_ any: Any?) -> CGRect? {
+        let zoom = tab?.webView?.pageZoom ?? 1
+        return Self.rect(any)?.applying(CGAffineTransform(scaleX: zoom, y: zoom))
     }
 
     private static func rect(_ any: Any?) -> CGRect? {
@@ -392,6 +411,13 @@ final class PageAutofill {
         current.continuation.resume(returning: PasskeyReply(value: reply))
     }
 
+    /// The tab is closing. A request that still waits has to be answered.
+    func closed() {
+        conditional?.continuation.resume(returning: PasskeyReply(value: WebAuthn.Failure.aborted.reply))
+        conditional = nil
+        autofill.closed(self)
+    }
+
     func abort(_ requestID: Int) {
         if let pending = conditional, pending.request.requestID == requestID {
             conditional = nil
@@ -403,23 +429,19 @@ final class PageAutofill {
 
 /// Messages from `Autofill.js` (Brauser's content world, main frame).
 final class PasswordMessages: NSObject, WKScriptMessageHandler {
-    weak var page: PageAutofill?
-    init(_ page: PageAutofill) { self.page = page }
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
-        page?.received(body, host: message.frameInfo.securityOrigin.host)
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
+              let page = (message.webView as? PageWebView)?.tab?.autofill else { return }
+        page.received(body, host: message.frameInfo.securityOrigin.host)
     }
 }
 
 /// WebAuthn calls from `Passkeys.js` (the page's world, main frame). The origin comes from
 /// WebKit's frame info, not from anything the page says.
 final class PasskeyMessages: NSObject, WKScriptMessageHandlerWithReply {
-    weak var page: PageAutofill?
-    init(_ page: PageAutofill) { self.page = page }
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
-        guard let page, message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else {
+        guard let page = (message.webView as? PageWebView)?.tab?.autofill,
+              message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else {
             return (WebAuthn.Failure.notAllowed.reply, nil)
         }
         if body["type"] as? String == "abort" {

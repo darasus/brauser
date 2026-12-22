@@ -34,24 +34,37 @@ targets:
         excludes:
           - "**/*.js"
       - path: Brauser
-      - path: Shared/PageControl/PageAgent.js
-        buildPhase: resources
       - path: Shared/Passwords/Autofill.js
         buildPhase: resources
       - path: Shared/Passwords/Passkeys.js
         buildPhase: resources
+      - path: Shared/Page/Find.js
+        buildPhase: resources
     info:
       path: Brauser/Info.plist
       properties:
-        CFBundleDisplayName: Brauser
+        CFBundleDisplayName: $(APP_DISPLAY_NAME)
         CFBundleShortVersionString: $(MARKETING_VERSION)
+        # What Brauser can be the Mac's default app for: links, and pages saved as files.
+        CFBundleURLTypes:
+          - CFBundleURLName: Web site address
+            CFBundleTypeRole: Viewer
+            CFBundleURLSchemes: [http, https]
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Web page
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [public.html, public.xhtml]
+        NSUserActivityTypes: [NSUserActivityTypeBrowsingWeb]
         # The same number: it is what an installed copy compares to decide whether a release is newer.
         CFBundleVersion: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
-        NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio is processed on this Mac.
-        NSSpeechRecognitionUsageDescription: Brauser turns your speech into browser commands on this Mac.
+        NSCameraUsageDescription: A website you are visiting wants to use the camera. Brauser asks you about each site first.
+        NSMicrophoneUsageDescription: A website you are visiting wants to use the microphone. Brauser asks you about each site first.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+          # Icons of pages on this computer.
+          NSAllowsLocalNetworking: true
         # Updates (Sparkle). The feed is a file on the newest GitHub release.
         SUFeedURL: https://github.com/darasus/brauser/releases/latest/download/appcast.xml
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
@@ -68,8 +81,12 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        # For websites, which ask first.
+        com.apple.security.device.camera: true
         com.apple.security.device.audio-input: true
-        com.apple.security.files.user-selected.read-only: true
+        # Files you choose: to upload, to open, and where to save a PDF.
+        com.apple.security.files.user-selected.read-write: true
+        com.apple.security.print: true
         # Downloads are saved in the Downloads folder.
         com.apple.security.files.downloads.read-write: true
         # Lets the app talk to Sparkle's installer from inside the sandbox.
@@ -80,6 +97,7 @@ targets:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser
         PRODUCT_NAME: Brauser
+        APP_DISPLAY_NAME: Brauser
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
       configs:
@@ -87,6 +105,8 @@ targets:
         # that app's passwords, and macOS would stop it at launch to ask about them.
         Debug:
           PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser.debug
+          # Tells the two apart in the list of browsers.
+          APP_DISPLAY_NAME: Brauser Debug
   # The iPhone and iPad app: the same Shared code under its own screens.
   BrauserMobile:
     type: application
@@ -97,11 +117,11 @@ targets:
         excludes:
           - "**/*.js"
       - path: BrauserMobile
-      - path: Shared/PageControl/PageAgent.js
-        buildPhase: resources
       - path: Shared/Passwords/Autofill.js
         buildPhase: resources
       - path: Shared/Passwords/Passkeys.js
+        buildPhase: resources
+      - path: Shared/Page/Find.js
         buildPhase: resources
     info:
       path: BrauserMobile/Info.plist
@@ -120,10 +140,13 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio goes to the voice service only while listening is on.
+        NSCameraUsageDescription: A website you are visiting wants to use the camera. Brauser asks you about each site first.
+        NSMicrophoneUsageDescription: A website you are visiting wants to use the microphone. Brauser asks you about each site first.
         NSFaceIDUsageDescription: Brauser asks for Face ID before it fills in or shows a saved password.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+          # Icons of pages on this computer.
+          NSAllowsLocalNetworking: true
         # Only standard encryption from the system, so no export paperwork per build.
         ITSAppUsesNonExemptEncryption: false
         # Downloads are kept in Brauser's own folder, which these two show in the Files app.
