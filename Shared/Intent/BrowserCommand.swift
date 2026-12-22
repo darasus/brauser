@@ -46,6 +46,9 @@ enum BrowserCommand: Equatable, Sendable {
     case closeTab, nextTab, previousTab
     case switchTab(String)
 
+    // Files
+    case showDownloads, downloadPage
+
     // App
     case toggleFullScreen
     case help

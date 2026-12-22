@@ -62,6 +62,10 @@ struct CardView: View {
             case .apiKey:
                 APIKeyForm(model: model)
 
+            case .downloads:
+                header("Downloads", systemImage: "arrow.down.circle")
+                DownloadsList(model: model)
+
             case .notice(let text):
                 header(text, systemImage: "info.circle.fill")
                 HStack {

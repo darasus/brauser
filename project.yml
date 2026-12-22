@@ -70,6 +70,8 @@ targets:
         com.apple.security.network.client: true
         com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-only: true
+        # Downloads are saved in the Downloads folder.
+        com.apple.security.files.downloads.read-write: true
         # Lets the app talk to Sparkle's installer from inside the sandbox.
         com.apple.security.temporary-exception.mach-lookup.global-name:
           - $(PRODUCT_BUNDLE_IDENTIFIER)-spks
@@ -80,6 +82,11 @@ targets:
         PRODUCT_NAME: Brauser
         ENABLE_HARDENED_RUNTIME: YES
         ASSETCATALOG_COMPILER_APPICON_NAME: ""
+      configs:
+        # A build from source keeps its own data. With the released app's identifier it would share
+        # that app's passwords, and macOS would stop it at launch to ask about them.
+        Debug:
+          PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser.debug
   # The iPhone and iPad app: the same Shared code under its own screens.
   BrauserMobile:
     type: application
@@ -119,6 +126,9 @@ targets:
           NSAllowsArbitraryLoadsInWebContent: true
         # Only standard encryption from the system, so no export paperwork per build.
         ITSAppUsesNonExemptEncryption: false
+        # Downloads are kept in Brauser's own folder, which these two show in the Files app.
+        UIFileSharingEnabled: true
+        LSSupportsOpeningDocumentsInPlace: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.darasus.brauser.ios

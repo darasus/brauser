@@ -10,6 +10,7 @@ enum Card: Equatable {
     case confirm(String)
     case apiKey
     case help
+    case downloads
     case notice(String)
 }
 
@@ -193,6 +194,15 @@ final class CommandRunner {
         case .switchTab(let name):
             guard let index = browser.tabIndex(matching: name) else { return .say("No tab matches “\(name)”") }
             browser.select(index)
+            return .none
+
+        case .showDownloads:
+            return Outcome(card: .downloads)
+        case .downloadPage:
+            guard let url = page.url, let view = browser.active.webView, !browser.active.isBlank else {
+                return .say("Nothing to download here")
+            }
+            Downloads.shared.start(URLRequest(url: url), in: view)
             return .none
 
         case .toggleFullScreen:

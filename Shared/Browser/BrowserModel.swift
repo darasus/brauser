@@ -18,21 +18,42 @@ final class Tab: Identifiable {
     /// The page's colour at the bottom of what's showing (the fade under the input takes it).
     var bottomColor: PageColor?
     @ObservationIgnored private let events = PageEvents()
+    @ObservationIgnored private let navigation = PageNavigation()
+    @ObservationIgnored private let downloads: Downloads
+    /// WebKit holds its delegate weakly, so the tab keeps this one.
+    @ObservationIgnored private var catcher: DownloadCatcher?
 
-    init() {
-        page = WebPage(configuration: PageBridge.makeConfiguration(autofill: autofill, events: events))
+    init(downloads: Downloads = .shared) {
+        self.downloads = downloads
+        page = WebPage(configuration: PageBridge.makeConfiguration(autofill: autofill, events: events),
+                       navigationDecider: navigation)
         autofill.tab = self
         events.tab = self
+        navigation.tab = self
+    }
+
+    /// The web view inside `page`, once it exists.
+    ///
+    /// `WebPage` has no public way to it, so this reads the stored property by reflection. If a
+    /// WebKit update renames it, pages end under the input again and downloads stop working
+    /// (`DownloadTests` notices); nothing else breaks.
+    var webView: WKWebView? {
+        Mirror(reflecting: page).descendant("$__lazy_storage_$_backingWebView") as? WKWebView
+    }
+
+    /// Puts Brauser in line for this tab's downloads (see `DownloadCatcher`).
+    func catchDownloads() {
+        guard catcher == nil, let webView, let original = webView.navigationDelegate as? NSObject else { return }
+        let catcher = DownloadCatcher(original: original, downloads: downloads)
+        self.catcher = catcher
+        webView.navigationDelegate = catcher
     }
 
     /// Leaves room under the page for the input: the page still runs beneath it, but its end
     /// (a site's footer) scrolls clear of it, as under Safari's toolbar.
-    ///
-    /// `WebPage` has no public way to its `WKWebView`, so this reads the stored property by
-    /// reflection. If a WebKit update renames it, pages simply end under the input again.
     func reserveBottomSpace(_ height: CGFloat) async {
         for _ in 0..<30 {
-            if let view = Mirror(reflecting: page).descendant("$__lazy_storage_$_backingWebView") as? WKWebView {
+            if let view = webView {
                 if view.obscuredContentInsets.bottom != height {
                     view.obscuredContentInsets = .init(top: 0, left: 0, bottom: height, right: 0)
                 }

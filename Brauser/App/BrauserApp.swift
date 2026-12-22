@@ -41,6 +41,8 @@ struct BrauserApp: App {
                 Divider()
                 Button(model.showsTabs ? "Hide Tabs" : "Show Tabs") { model.toggleTabs() }
                     .keyboardShortcut("s")
+                Button("Downloads") { model.showDownloads() }
+                    .keyboardShortcut("l", modifiers: [.command, .option])
                 Button("Next Tab") { model.browser.nextTab() }
                     .keyboardShortcut("}", modifiers: [.command, .shift])
                 Button("Previous Tab") { model.browser.previousTab() }
