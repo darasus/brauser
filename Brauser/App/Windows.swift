@@ -16,6 +16,9 @@ final class Windows: NSObject, NSWindowDelegate {
 
     @ObservationIgnored private var windows: [ObjectIdentifier: NSWindow] = [:]
     @ObservationIgnored private var keys: Any?
+    /// Links that started Brauser. They arrive before last time's windows are back.
+    @ObservationIgnored private var waiting: [URL] = []
+    @ObservationIgnored private var isStarted = false
 
     static let minimum = CGSize(width: 860, height: 560)
     private static let frameKey = "windowFrame"
@@ -30,6 +33,9 @@ final class Windows: NSObject, NSWindowDelegate {
         let saved = Session.shared.restore().filter { !$0.tabs.isEmpty || $0.activePin != nil }
         if saved.isEmpty { newWindow() }
         for window in saved { open(AppModel(restoring: window), frame: window.frame) }
+        isStarted = true
+        if !waiting.isEmpty { open(waiting) }
+        waiting = []
     }
 
     func newWindow() { open(AppModel()) }
@@ -74,6 +80,7 @@ final class Windows: NSObject, NSWindowDelegate {
 
     /// A link from another app: in the front window, or a new one.
     func open(_ urls: [URL]) {
+        guard isStarted else { return waiting += urls }
         if front == nil || front?.isPrivate == true {
             if let other = Session.shared.windows.last(where: { !$0.isPrivate }) { front = other } else { newWindow() }
         }

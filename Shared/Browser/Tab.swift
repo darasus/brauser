@@ -12,15 +12,20 @@ final class Tab: Identifiable {
     /// The page, once there is one to show.
     private(set) var webView: PageWebView?
 
-    /// Where the page is, or where it is going.
+    /// Where the page on screen is, or where the person asked to go. Never where a page wants to
+    /// go by itself: until that opens, the old page is still there, under a name that isn't its own.
     private(set) var url: URL?
+    /// Goes up with every page that opens in this tab.
+    private(set) var loads = 0
     private(set) var title = ""
     private(set) var isLoading = false
     private(set) var progress = 0.0
     private(set) var canGoBack = false
     private(set) var canGoForward = false
-    /// Everything on the page came over an encrypted connection.
+    /// Everything on the page came over an encrypted connection, from who it says it is.
     private(set) var isSecure = false
+    /// The person opened this site although its certificate can't be trusted.
+    private(set) var hasBadCertificate = false
     /// The site's colour for the space around it, when it names one.
     private(set) var themeColor: Color?
 
@@ -29,7 +34,8 @@ final class Tab: Identifiable {
         didSet {
             guard let iconURL else { return }
             if !isPrivate, let recorded { History.shared.describe(recorded, icon: iconURL) }
-            if let pin { Pins.shared.describe(pin, icon: iconURL) }
+            // A pinned tab can be on another site for a while; the pin keeps its own icon.
+            if let pin, let host = webView?.url?.host() { Pins.shared.describe(pin, icon: iconURL, from: host) }
         }
     }
     /// The page's colour at the bottom of what's showing (the fade under the bar takes it).
@@ -64,6 +70,12 @@ final class Tab: Identifiable {
     /// The next page was asked for by name, in the bar.
     @ObservationIgnored private var wasTyped = false
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
+    /// The address of the page on screen.
+    @ObservationIgnored private var committed: URL?
+    /// The load the person asked for, until it opens or fails.
+    @ObservationIgnored private var asked: WKNavigation?
+    /// Opened by a page, which can write into it before it has an address.
+    @ObservationIgnored private var isPopup = false
 
     init(browser: BrowserModel? = nil, downloads: Downloads = .shared) {
         self.browser = browser
@@ -142,6 +154,8 @@ final class Tab: Identifiable {
         view.isFindInteractionEnabled = true
         #endif
         webView = view
+        isPopup = configuration != nil
+        view.pageZoom = zoom
         developerModeChanged()
         watch(view)
         #if os(macOS)
@@ -158,7 +172,7 @@ final class Tab: Identifiable {
             })
         }
         follow(\.url) { tab, view in
-            if tab.url != view.url { tab.url = view.url }
+            tab.addressChanged(to: view.url)
             // A page that changes its address without loading (most web apps) is a visit too.
             if !view.isLoading { tab.recordVisit() }
             tab.browser?.onChange()
@@ -171,8 +185,74 @@ final class Tab: Identifiable {
         follow(\.estimatedProgress) { tab, view in tab.progress = view.estimatedProgress }
         follow(\.canGoBack) { tab, view in tab.canGoBack = view.canGoBack }
         follow(\.canGoForward) { tab, view in tab.canGoForward = view.canGoForward }
-        follow(\.hasOnlySecureContent) { tab, view in tab.isSecure = view.hasOnlySecureContent }
+        follow(\.hasOnlySecureContent) { tab, _ in tab.judgeSecurity() }
         follow(\.themeColor) { tab, view in tab.themeColor = view.themeColor.map { Color($0) } }
+    }
+
+    // MARK: The address
+
+    /// WebKit already names the next page while the old one is still on screen. That name is
+    /// only shown when the person asked for it, or when it can't be another site.
+    private func addressChanged(to next: URL?) {
+        guard next != url else { return }
+        if asked == nil {
+            if let committed {
+                guard let next, Self.isSameSite(next, committed) else { return }
+                if webView?.isLoading == false { self.committed = next }
+            } else if isPopup { return }
+        }
+        url = next
+    }
+
+    private static func isSameSite(_ a: URL, _ b: URL) -> Bool {
+        a.scheme == b.scheme && a.host() == b.host() && a.port == b.port
+    }
+
+    /// Something started to load. If it isn't what the person asked for, their address goes too.
+    func started(_ navigation: WKNavigation?) {
+        problem = nil
+        guard asked != nil, navigation !== asked else { return }
+        asked = nil
+        url = committed ?? (isPopup ? nil : webView?.url)
+        judgeSecurity()
+    }
+
+    /// A page opened: this is what is on screen now.
+    func opened() {
+        asked = nil
+        committed = webView?.url
+        url = committed
+        loads += 1
+        isScrolledDown = false
+        judgeSecurity()
+    }
+
+    func failed(_ navigation: WKNavigation?, _ error: any Error) {
+        // An older load, stopped because the person asked for another.
+        if asked != nil, navigation !== asked { return }
+        let failure = PageProblem(error, url: url, replacedPage: webView?.backForwardList.currentItem != nil)
+        asked = nil
+        url = committed ?? webView?.url
+        problem = failure
+        judgeSecurity()
+    }
+
+    private func judgeSecurity() {
+        let isShown = asked == nil && committed?.scheme == "https"
+        hasBadCertificate = isShown && CertificateExceptions.isUsed(by: committed?.host() ?? "")
+        isSecure = isShown && !hasBadCertificate && webView?.hasOnlySecureContent == true
+    }
+
+    /// What the bar calls this page: its site, or what kind of page it is. Never the title,
+    /// which a page can make look like a site's name.
+    var place: String {
+        if !host.isEmpty { return host }
+        switch address?.scheme {
+        case "file": return address?.lastPathComponent ?? "File"
+        case nil where isLoading: return "Loading…"
+        case nil, "about": return "Blank Page"
+        case let scheme?: return "\(scheme):"
+        }
     }
 
     // MARK: What it shows
@@ -208,7 +288,9 @@ final class Tab: Identifiable {
         problem = nil
         url = request.url
         // A file on this Mac needs its own call, which opens that one file and no other.
-        if let url, url.isFileURL { makePage().loadFileURL(url, allowingReadAccessTo: url) } else { makePage().load(request) }
+        let page = makePage()
+        asked = if let url, url.isFileURL { page.loadFileURL(url, allowingReadAccessTo: url) } else { page.load(request) }
+        judgeSecurity()
     }
 
     func goBack() {
@@ -310,7 +392,7 @@ final class Tab: Identifiable {
     func dismissQuestions() {
         let open = questions
         questions = []
-        for question in open { question.reply(.no) }
+        for question in open { question.reply(.dismissed) }
     }
 
     /// The tab is closing: stop everything the page is doing.
@@ -328,6 +410,11 @@ final class Tab: Identifiable {
         zoom = 1
         device = nil
         dock = PageDock()
+        committed = nil
+        asked = nil
+        isPopup = false
+        isSecure = false
+        hasBadCertificate = false
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil

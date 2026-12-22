@@ -15,6 +15,8 @@ struct PageQuestion: Identifiable {
 
     enum Answer: Equatable {
         case yes, no
+        /// Nobody answered: the page went away, or Escape.
+        case dismissed
         case text(String)
         case login(name: String, password: String)
     }
@@ -60,7 +62,7 @@ struct PageQuestionCard: View {
                 let what = camera && microphone ? "camera and microphone" : camera ? "camera" : "microphone"
                 heading("Let \(site) use your \(what)?", camera ? "video.fill" : "mic.fill",
                         "Until you quit Brauser. You can stop it by closing the tab.")
-                buttons(no: "Don't Allow", yes: "Allow")
+                buttons(no: "Don't Allow", yes: "Allow", escapes: false)
             case .openApp(let app):
                 heading("Open \(app)?", "arrow.up.forward.app.fill", "\(site) wants to open a link in \(app).")
                 buttons(no: "Cancel", yes: "Open")
@@ -110,11 +112,12 @@ struct PageQuestionCard: View {
             #endif
     }
 
-    private func buttons(no: String?, yes: String, answer: PageQuestion.Answer = .yes) -> some View {
+    /// `escapes` is false when saying no is remembered: Escape then only puts the question away.
+    private func buttons(no: String?, yes: String, answer: PageQuestion.Answer = .yes, escapes: Bool = true) -> some View {
         HStack {
             Spacer()
             if let no {
-                Button(no) { finish(.no) }.keyboardShortcut(.cancelAction)
+                Button(no) { finish(.no) }.keyboardShortcut(escapes ? .cancelAction : nil)
             }
             Button(yes) { finish(answer) }
                 .keyboardShortcut(.defaultAction)

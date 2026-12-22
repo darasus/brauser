@@ -87,6 +87,19 @@ struct PageView: NSViewRepresentable {
             view.frame = bounds
             view.autoresizingMask = [.width, .height]
             addSubview(view)
+            giveKeyboard()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            giveKeyboard()
+        }
+
+        /// With nothing else using it, the keyboard is the page's: Space scrolls, and a field the
+        /// site puts the cursor in can be typed into.
+        private func giveKeyboard() {
+            guard let window, window.firstResponder === window, let page = subviews.first else { return }
+            window.makeFirstResponder(page)
         }
     }
 }

@@ -53,6 +53,7 @@ final class AppModel {
     func close() {
         Session.shared.closed(self)
         browser.closeEverything()
+        if isPrivate, !Session.shared.windows.contains(where: \.isPrivate) { Downloads.shared.forgetPrivate() }
     }
 
     // MARK: Going places
@@ -120,8 +121,10 @@ final class AppModel {
     }
 
     func perform(_ action: BrowserAction) {
+        // ⌘T and then ⌘W: the new tab isn't there yet, so only the bar goes away.
+        let wasNewTab = bar.isOpen && bar.destination == .newTab
         bar.close()
-        guard canPerform(action) else { return }
+        guard canPerform(action), !(action == .closeTab && wasNewTab) else { return }
         switch action {
         case .newTab: newTab()
         case .closeTab: closeTab()
@@ -227,7 +230,7 @@ final class AppModel {
     func cancel() {
         Autofill.shared.cancel()
         if let question = browser.active.questions.first {
-            browser.active.answer(question, .no)
+            browser.active.answer(question, .dismissed)
         } else if bar.isOpen {
             bar.close()
         } else if find.isOpen {

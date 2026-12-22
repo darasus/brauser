@@ -21,6 +21,8 @@ final class BarModel {
     /// Goes up when the text in the field has to be replaced and selected as a whole.
     private(set) var opened = 0
 
+    /// The tab that was in front when the bar opened.
+    @ObservationIgnored private(set) var tabID: UUID?
     @ObservationIgnored weak var app: AppModel?
     @ObservationIgnored private var searches: (text: String, words: [String]) = ("", [])
     @ObservationIgnored private var fetching: Task<Void, Never>?
@@ -46,6 +48,7 @@ final class BarModel {
         let tab = app.browser.active
         app.find.close()
         app.library = nil
+        tabID = tab.id
         self.destination = tab.isBlank ? .thisTab : destination
         typed = destination == .newTab || tab.isBlank ? "" : tab.address?.absoluteString ?? ""
         isUntouched = true

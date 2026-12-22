@@ -60,19 +60,19 @@ extension PageDelegate: WKNavigationDelegate {
     }
 
     func webView(_ webView: WKWebView, didStartProvisionalNavigation navigation: WKNavigation!) {
-        tab?.problem = nil
+        tab?.started(navigation)
     }
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         tab?.dismissQuestions()
+        tab?.opened()
         tab?.recordVisit()
         tab?.iconURL = nil
         if let tab { tab.setZoom(tab.isPrivate ? tab.zoom : Zoom.level(for: tab.host)) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
-        guard let tab else { return }
-        tab.problem = PageProblem(error, url: tab.url, replacedPage: webView.backForwardList.currentItem != nil)
+        tab?.failed(navigation, error)
     }
 
     func webViewWebContentProcessDidTerminate(_ webView: WKWebView) {
@@ -110,11 +110,17 @@ extension PageDelegate: WKNavigationDelegate {
     // MARK: Downloads
 
     func webView(_ webView: WKWebView, navigationAction: WKNavigationAction, didBecome download: WKDownload) {
-        tab?.downloads.adopt(download)
+        adopt(download)
+        tab?.browser?.closeIfOnlyADownload(tab)
     }
 
     func webView(_ webView: WKWebView, navigationResponse: WKNavigationResponse, didBecome download: WKDownload) {
-        tab?.downloads.adopt(download)
+        adopt(download)
+        if navigationResponse.isForMainFrame { tab?.browser?.closeIfOnlyADownload(tab) }
+    }
+
+    private func adopt(_ download: WKDownload) {
+        tab?.downloads.adopt(download, isPrivate: tab?.isPrivate == true)
     }
 
     #if os(macOS)
@@ -122,7 +128,7 @@ extension PageDelegate: WKNavigationDelegate {
     /// public call for these; if it renames this one, those two menu items do nothing.
     @objc(_webView:contextMenuDidCreateDownload:)
     func webView(_ webView: WKWebView, contextMenuDidCreate download: WKDownload) {
-        tab?.downloads.adopt(download)
+        adopt(download)
     }
     #endif
 
@@ -184,9 +190,10 @@ extension PageDelegate: WKUIDelegate {
         let camera = type != .microphone, microphone = type != .camera
         let key = "\(origin.protocol)://\(origin.host):\(origin.port) \(type.rawValue)"
         if let known = Self.captureAnswers[key] { return known ? .grant : .deny }
-        let allowed = await tab.ask(.capture(camera: camera, microphone: microphone), site: origin.host) == .yes
-        Self.captureAnswers[key] = allowed
-        return allowed ? .grant : .deny
+        let answer = await tab.ask(.capture(camera: camera, microphone: microphone), site: origin.host)
+        // Leaving the page or pressing Escape isn't an answer: the site may ask again.
+        if answer != .dismissed { Self.captureAnswers[key] = answer == .yes }
+        return answer == .yes ? .grant : .deny
     }
 
     #if os(macOS)

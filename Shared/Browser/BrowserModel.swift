@@ -23,7 +23,8 @@ final class BrowserModel {
     init(isPrivate: Bool = false, pins: Pins? = nil, restoring saved: SavedWindow? = nil, adopting tab: Tab? = nil) {
         self.isPrivate = isPrivate
         self.pins = isPrivate ? nil : pins
-        store = isPrivate ? .nonPersistent() : .default()
+        // A tab moved from another private window brings its cookies: they are one session.
+        store = isPrivate ? tab?.webView?.configuration.websiteDataStore ?? .nonPersistent() : .default()
         tabs = (self.pins?.items ?? []).map { Tab(browser: self, pin: $0) }
         let pinned = tabs.count
         tabs += (saved?.tabs ?? []).map { Tab(browser: self, saved: $0) }
@@ -59,6 +60,7 @@ final class BrowserModel {
     /// After every change: the tab on screen has its page, and the change is kept.
     private func settle() {
         active.wake()
+        active.lastShown = .now
         onChange()
     }
 
@@ -115,7 +117,7 @@ final class BrowserModel {
     private func insert(_ tab: Tab, inFront: Bool) {
         var index = activeIndex + 1
         if let opener = tab.opener, let start = self.index(of: opener) {
-            index = start + 1
+            index = max(start + 1, pinned.count)
             while !inFront, index < tabs.count, tabs[index].opener?.id == opener.id { index += 1 }
         }
         index = min(max(index, pinned.count), tabs.count)
@@ -142,6 +144,18 @@ final class BrowserModel {
         if let saved = tab.saved { onClosed(saved, index) }
         discard(tab)
         settle()
+    }
+
+    /// A link opened a tab and turned out to be a file: the tab has nothing to show.
+    func closeIfOnlyADownload(_ tab: Tab?) {
+        guard let tab, tab.opener != nil, tab.webView?.backForwardList.currentItem == nil else { return }
+        Task {
+            // The page that opened it can have written something there itself.
+            let hasContent = try? await tab.run("return !!document.body && document.body.childNodes.length > 0") as? Bool
+            guard hasContent != true, index(of: tab) != nil else { return }
+            discard(tab)
+            settle()
+        }
     }
 
     /// Takes a tab out of the list and picks what to show instead.
@@ -246,7 +260,6 @@ final class BrowserModel {
     func select(_ index: Int) {
         guard tabs.indices.contains(index) else { return }
         activeIndex = index
-        active.lastShown = .now
         settle()
     }
 

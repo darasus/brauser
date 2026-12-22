@@ -43,8 +43,9 @@ final class Pins {
     }
 
     /// The icon is only known once the page has loaded.
-    func describe(_ id: UUID, icon: URL) {
-        guard let index = items.firstIndex(where: { $0.id == id }), items[index].icon != icon else { return }
+    func describe(_ id: UUID, icon: URL, from host: String) {
+        guard let index = items.firstIndex(where: { $0.id == id }), items[index].icon != icon,
+              items[index].icon == nil || SiteDomain.sameSite(items[index].url.host() ?? "", host) else { return }
         items[index].icon = icon
         save()
     }

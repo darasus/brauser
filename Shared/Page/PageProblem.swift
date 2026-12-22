@@ -101,11 +101,20 @@ enum CertificateExceptions {
         return host + " " + (SecCertificateCopyData(leaf) as Data).base64EncodedString()
     }
 
+    /// Hosts whose latest connection used one.
+    private static var used: Set<String> = []
+
     static func isAccepted(_ trust: SecTrust, host: String) -> Bool {
         guard let key = key(trust, host) else { return false }
         refused[host] = key
-        return accepted.contains(key)
+        let isAccepted = accepted.contains(key)
+        if isAccepted { used.insert(bare(host)) } else { used.remove(bare(host)) }
+        return isAccepted
     }
+
+    static func isUsed(by host: String) -> Bool { used.contains(bare(host)) }
+
+    private static func bare(_ host: String) -> String { host.lowercased().trimmingCharacters(in: CharacterSet(charactersIn: "[]")) }
 
     static func acceptLast(for host: String) {
         if let key = refused[host] { accepted.insert(key) }

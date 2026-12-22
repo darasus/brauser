@@ -80,6 +80,13 @@ struct SiteIcon: View {
 
     private static var cache: [URL: Image] = [:]
     private static var missing: Set<URL> = []
+    /// Keeps nothing on disk and has no cookies: private windows show icons too.
+    private static let session: URLSession = {
+        let configuration = URLSessionConfiguration.ephemeral
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        return URLSession(configuration: configuration)
+    }()
 
     var body: some View {
         let image = url.flatMap { url in Self.cache[url] ?? (loaded?.url == url ? loaded?.image : nil) }
@@ -93,7 +100,7 @@ struct SiteIcon: View {
         }
         .task(id: url) {
             guard let url, Self.cache[url] == nil, !Self.missing.contains(url) else { return }
-            guard let (data, _) = try? await URLSession.shared.data(from: url), let image = Self.image(from: data) else {
+            guard let (data, _) = try? await Self.session.data(from: url), let image = Self.image(from: data) else {
                 if !Task.isCancelled { Self.missing.insert(url) }
                 return
             }

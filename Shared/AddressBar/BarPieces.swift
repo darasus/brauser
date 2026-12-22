@@ -30,7 +30,7 @@ struct SiteLabel: View {
                         Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
                             .accessibilityLabel("Secure")
                     }
-                    Text(tab.host.isEmpty ? tab.displayTitle : tab.host)
+                    Text(tab.place)
                     if DevMode.shared.marks(tab.address) { PortBadge(url: tab.address) }
                 }
             }
@@ -43,7 +43,7 @@ struct SiteLabel: View {
 
     /// Sent in the open. A page on this computer goes nowhere, so that is fine.
     private func isExposed(_ tab: Tab) -> Bool {
-        tab.problem == nil && tab.address?.scheme == "http" && !Address.isLocal(tab.address)
+        tab.problem == nil && (tab.address?.scheme == "http" || tab.hasBadCertificate) && !Address.isLocal(tab.address)
     }
 }
 
@@ -77,16 +77,18 @@ extension View {
     func followsPages(_ model: AppModel) -> some View {
         self
             .onChange(of: model.browser.active.url) { _, _ in
-                model.browser.active.isScrolledDown = false
-                model.find.close()
                 #if os(macOS)
                 if model.card == nil, DevMode.shared.shouldOffer(for: model.browser.active.address) { model.card = .developerMode }
                 #endif
                 Autofill.shared.tabChanged()
             }
-            .onChange(of: model.browser.active.id) { _, _ in
+            // Only for a new page: many sites change their address while you scroll or click.
+            .onChange(of: model.browser.active.loads) { _, _ in model.find.close() }
+            .onChange(of: model.browser.active.id) { _, id in
                 Autofill.shared.tabChanged()
                 model.find.close()
+                // Opened for the tab that was in front; its address isn't this one's.
+                if model.bar.tabID != id { model.bar.close() }
             }
     }
 }

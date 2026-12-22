@@ -125,10 +125,25 @@ struct RootView: View {
             #endif
         }
         .followsPages(model)
+        .onChange(of: model.bar.isOpen) { _, isOpen in if !isOpen { givePageKeyboard() } }
+        .onChange(of: model.browser.active.id) { givePageKeyboard() }
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.id)
         .animation(.easeInOut(duration: 0.25), value: model.browser.active.isBlank)
         .animation(.snappy(duration: 0.24), value: model.library)
         .animation(.snappy(duration: 0.22), value: isPeeking)
+    }
+
+    /// Gives the keyboard back to the page after the bar closed or another tab came to the front,
+    /// unless something else has it by then.
+    private func givePageKeyboard() {
+        DispatchQueue.main.async {
+            guard !model.bar.isOpen, !model.find.isOpen, model.library == nil, model.browser.active.questions.isEmpty,
+                  let page = model.browser.active.webView, let window = page.window else { return }
+            let holder = window.firstResponder
+            // The bar's field may still be fading out.
+            guard holder === window || (holder as? NSTextView)?.delegate is AddressField.Field else { return }
+            window.makeFirstResponder(page)
+        }
     }
 
     /// The tabs while the list is hidden: move the pointer to the window's left edge.

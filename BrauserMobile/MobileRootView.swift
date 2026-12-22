@@ -96,6 +96,7 @@ struct MobileRootView: View {
 private extension MobileRootView {
     /// The keyboard is showing and it isn't for Brauser's own input or one of its cards.
     var typingInPage: Bool {
-        keyboardUp && !model.bar.isOpen && model.card == nil
+        keyboardUp && !model.bar.isOpen && model.card == nil && model.browser.active.questions.isEmpty
+            && Autofill.shared.choice(for: model.browser) == nil
     }
 }

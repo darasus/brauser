@@ -29,6 +29,8 @@ enum AutofillItem: Identifiable, Equatable {
 /// The suggestions menu, drawn by `AutofillMenuView` over the page.
 struct AutofillMenu: Equatable {
     var tabID: UUID
+    /// The document the field is in, by the name its script gave it.
+    var document: String
     var kind: FieldKind
     /// The field, in the page's viewport (points).
     var field: CGRect
@@ -86,7 +88,7 @@ final class Autofill {
 
     // MARK: The menu
 
-    func fieldFocused(_ page: PageAutofill, kind: FieldKind, field: CGRect, host: String) {
+    func fieldFocused(_ page: PageAutofill, kind: FieldKind, field: CGRect, host: String, document: String) {
         guard let tab = page.tab else { return }
         var items: [AutofillItem] = []
         switch kind {
@@ -110,7 +112,7 @@ final class Autofill {
         }
         let keepSelection = menu?.tabID == tab.id && menu?.kind == kind ? menu?.selection : nil
         menuPage = page
-        menu = AutofillMenu(tabID: tab.id, kind: kind, field: field, host: host, items: items,
+        menu = AutofillMenu(tabID: tab.id, document: document, kind: kind, field: field, host: host, items: items,
                             selection: keepSelection.flatMap { $0 < items.count ? $0 : nil })
         syncMenuState()
     }
@@ -164,23 +166,25 @@ final class Autofill {
             switch item {
             case .login(let login):
                 guard await vault.verify("fill your password for \(host)") else { return }
-                if await fill(tab, username: login.username, password: login.password) { vault.markUsed(login) }
+                if await fill(tab, document: menu.document, username: login.username, password: login.password) { vault.markUsed(login) }
             case .passkey(let passkey):
                 await page.finishConditional(with: passkey)
             case .strongPassword(let password):
-                if await fill(tab, username: nil, password: password) {
+                if await fill(tab, document: menu.document, username: nil, password: password) {
                     tab.browser?.say("Strong password filled. Brauser saves it when you sign up.")
                 }
             }
         }
     }
 
-    private func fill(_ tab: Tab, username: String?, password: String?) async -> Bool {
-        var arguments: [String: Any] = [:]
+    /// The page may have changed while Touch ID was up, so its script checks that it is still
+    /// the document the menu was for, in the same breath as it fills.
+    private func fill(_ tab: Tab, document: String, username: String?, password: String?) async -> Bool {
+        var arguments: [String: Any] = ["d": document]
         arguments["u"] = username ?? NSNull()
         arguments["p"] = password ?? NSNull()
         let filled = try? await tab.run(
-            "return window.__brauserPasswords ? window.__brauserPasswords.fill(u, p) : false",
+            "return window.__brauserPasswords ? window.__brauserPasswords.fill(u, p, d) : false",
             arguments
         )
         return filled as? Bool ?? false
@@ -358,8 +362,9 @@ final class PageAutofill {
         let host = SiteDomain.normalized(host)
         switch body["type"] as? String {
         case "focus":
-            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = place(body["rect"]) else { return }
-            autofill.fieldFocused(self, kind: kind, field: rect, host: host)
+            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = place(body["rect"]),
+                  let document = body["document"] as? String else { return }
+            autofill.fieldFocused(self, kind: kind, field: rect, host: host, document: document)
         case "move":
             if let rect = place(body["rect"]) { autofill.fieldMoved(self, to: rect) }
         case "dismiss":

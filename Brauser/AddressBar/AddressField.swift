@@ -67,6 +67,8 @@ struct AddressField: NSViewRepresentable {
     final class Coordinator: NSObject, NSTextFieldDelegate {
         let bar: BarModel
         var opened = -1
+        /// The key being handled takes text away.
+        private var isDeleting = false
         init(bar: BarModel) { self.bar = bar }
 
         /// Japanese, Chinese and accents: letters still being put together must be left alone.
@@ -80,7 +82,7 @@ struct AddressField: NSViewRepresentable {
             let before = bar.typed
             let atEnd = editor.selectedRange.location == text.utf16.count
             // Shorter than before, or the same because only the filled-in part went: a deletion.
-            let deleting = text.count <= before.count && before.hasPrefix(text)
+            let deleting = isDeleting || (text.count <= before.count && before.hasPrefix(text))
             bar.type(text, deleting: deleting || !atEnd || isComposing(field))
             guard let completion = bar.completion, !isComposing(field) else { return }
             field.stringValue = completion
@@ -88,8 +90,25 @@ struct AddressField: NSViewRepresentable {
             editor.selectedRange = NSRange(location: typed, length: completion.utf16.count - typed)
         }
 
+        /// Takes the filled-in part as if it was typed, with the cursor behind it.
+        private func acceptCompletion(in textView: NSTextView) -> Bool {
+            guard let completion = bar.completion, textView.string == completion, textView.selectedRange.length > 0 else { return false }
+            bar.type(completion)
+            textView.selectedRange = NSRange(location: textView.string.utf16.count, length: 0)
+            return true
+        }
+
         func control(_ control: NSControl, textView: NSTextView, doCommandBy command: Selector) -> Bool {
+            if NSStringFromSelector(command).hasPrefix("delete") {
+                isDeleting = true
+                // The change itself comes right away; if nothing was left to delete, none does.
+                DispatchQueue.main.async { self.isDeleting = false }
+                return false
+            }
             switch command {
+            case #selector(NSResponder.moveRight(_:)), #selector(NSResponder.moveToEndOfLine(_:)),
+                 #selector(NSResponder.moveToRightEndOfLine(_:)), #selector(NSResponder.moveToEndOfParagraph(_:)):
+                return acceptCompletion(in: textView)
             case #selector(NSResponder.moveDown(_:)): bar.move(by: 1)
             case #selector(NSResponder.moveUp(_:)): bar.move(by: -1)
             case #selector(NSResponder.insertNewline(_:)): bar.submit()
@@ -97,12 +116,7 @@ struct AddressField: NSViewRepresentable {
             case #selector(NSResponder.cancelOperation(_:)): bar.app?.cancel()
             case #selector(NSResponder.insertTab(_:)):
                 // Takes what is filled in, like the right arrow.
-                if let completion = bar.completion {
-                    bar.type(completion)
-                    textView.selectedRange = NSRange(location: textView.string.utf16.count, length: 0)
-                } else {
-                    bar.move(by: 1)
-                }
+                if !acceptCompletion(in: textView) { bar.move(by: 1) }
             case #selector(NSResponder.insertBacktab(_:)): bar.move(by: -1)
             default: return false
             }

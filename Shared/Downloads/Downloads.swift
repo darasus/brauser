@@ -12,6 +12,8 @@ final class DownloadItem: Identifiable {
 
     let id = UUID()
     let date: Date
+    /// From a private window: never remembered, and off the list once those are closed.
+    let isPrivate: Bool
     fileprivate(set) var name: String
     fileprivate(set) var state: State
     fileprivate(set) var received: Int64 = 0
@@ -25,7 +27,8 @@ final class DownloadItem: Identifiable {
     @ObservationIgnored fileprivate var partial: URL?
     @ObservationIgnored fileprivate var request: URLRequest?
 
-    fileprivate init(name: String, state: State, date: Date = .now) {
+    fileprivate init(name: String, state: State, date: Date = .now, isPrivate: Bool = false) {
+        self.isPrivate = isPrivate
         self.name = name
         self.state = state
         self.date = date
@@ -87,8 +90,8 @@ final class Downloads: NSObject {
     // MARK: Starting and stopping
 
     /// Takes over a download WebKit has just started.
-    func adopt(_ download: WKDownload) {
-        let item = DownloadItem(name: download.originalRequest?.url?.lastPathComponent ?? "", state: .running)
+    func adopt(_ download: WKDownload, isPrivate: Bool = false) {
+        let item = DownloadItem(name: download.originalRequest?.url?.lastPathComponent ?? "", state: .running, isPrivate: isPrivate)
         if item.name.isEmpty || item.name == "/" { item.name = "Download" }
         item.download = download
         item.request = download.originalRequest
@@ -99,8 +102,8 @@ final class Downloads: NSObject {
     }
 
     /// Downloads an address with the page's own cookies and session.
-    func start(_ request: URLRequest, in webView: WKWebView) {
-        webView.startDownload(using: request) { [weak self] download in self?.adopt(download) }
+    func start(_ request: URLRequest, in webView: WKWebView, isPrivate: Bool = false) {
+        webView.startDownload(using: request) { [weak self] download in self?.adopt(download, isPrivate: isPrivate) }
     }
 
     /// Stops a running download and takes it off the list.
@@ -117,7 +120,7 @@ final class Downloads: NSObject {
     func retry(_ item: DownloadItem, in webView: WKWebView) {
         guard item.canRetry, let request = item.request else { return }
         remove(item)
-        start(request, in: webView)
+        start(request, in: webView, isPrivate: item.isPrivate)
     }
 
     /// Takes a line off the list. The file itself stays where it is.
@@ -132,6 +135,12 @@ final class Downloads: NSObject {
         items.removeAll { $0.state != .running }
         if let highlight, highlight.state != .running { self.highlight = nil }
         save()
+    }
+
+    /// The last private window closed. The files stay, like everything saved on purpose.
+    func forgetPrivate() {
+        items.removeAll { $0.isPrivate && $0.state != .running }
+        if let highlight, highlight.isPrivate { self.highlight = nil }
     }
 
     // MARK: Progress
@@ -261,7 +270,7 @@ final class Downloads: NSObject {
 
     private func save() {
         guard let defaults else { return }
-        let records = items.filter { $0.state == .finished }.prefix(Self.remembered)
+        let records = items.filter { $0.state == .finished && !$0.isPrivate }.prefix(Self.remembered)
             .map { Record(name: $0.name, size: $0.received, date: $0.date) }
         defaults.set(try? JSONEncoder().encode(records), forKey: Self.storageKey)
     }
