@@ -160,6 +160,7 @@ private struct MobileActions: View {
                     Button("Forward", systemImage: "chevron.forward") { act { model.browser.active.goForward() } }
                     Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.active.reload() } }
                     Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
+                    Button("Find on Page", systemImage: "text.magnifyingglass") { model.perform(.find) }
                     Divider()
                 }
                 if model.canPerform(.addBookmark) {

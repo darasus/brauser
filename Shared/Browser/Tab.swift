@@ -138,6 +138,8 @@ final class Tab: Identifiable {
         view.allowsLinkPreview = true
         #if os(macOS)
         view.allowsMagnification = true
+        #else
+        view.isFindInteractionEnabled = true
         #endif
         webView = view
         watch(view)
@@ -204,7 +206,8 @@ final class Tab: Identifiable {
     func load(_ request: URLRequest) {
         problem = nil
         url = request.url
-        makePage().load(request)
+        // A file on this Mac needs its own call, which opens that one file and no other.
+        if let url, url.isFileURL { makePage().loadFileURL(url, allowingReadAccessTo: url) } else { makePage().load(request) }
     }
 
     func goBack() {
@@ -248,6 +251,14 @@ final class Tab: Identifiable {
     }
     #endif
 
+    private(set) var zoom = 1.0
+
+    func setZoom(_ level: Double) {
+        guard zoom != level else { return }
+        zoom = level
+        webView?.pageZoom = level
+    }
+
     // MARK: Scripts
 
     /// Runs the body of a JavaScript function on the page. It may `await`.
@@ -289,6 +300,7 @@ final class Tab: Identifiable {
         #endif
         isPlayingSound = false
         isMuted = false
+        zoom = 1
         view.stopLoading()
         view.navigationDelegate = nil
         view.uiDelegate = nil

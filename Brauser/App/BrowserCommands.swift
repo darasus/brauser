@@ -12,6 +12,10 @@ struct BrowserCommands: Commands {
         CommandGroup(after: .appInfo) {
             Button("Check for Updates…") { Updates.shared.check() }
                 .disabled(!Updates.shared.canCheck)
+            Button("Clear Browsing Data…") {
+                if model == nil { windows.newWindow() }
+                windows.front?.perform(.clearData)
+            }
         }
         CommandGroup(replacing: .newItem) {
             Button("New Tab") { if let model { model.newTab() } else { windows.newWindow() } }
@@ -21,6 +25,11 @@ struct BrowserCommands: Commands {
             Button("New Private Window") { AppModel.openWindow?(AppModel(isPrivate: true), nil) }
                 .keyboardShortcut("n", modifiers: [.command, .shift])
             item(.reopenTab).keyboardShortcut("t", modifiers: [.command, .shift])
+            Button("Open File…") {
+                if model == nil { windows.newWindow() }
+                windows.front?.perform(.openFile)
+            }
+            .keyboardShortcut("o")
             Divider()
             Button("Close Tab") {
                 // Settings and other windows close as a whole.
@@ -29,6 +38,19 @@ struct BrowserCommands: Commands {
             .keyboardShortcut("w")
             Button("Close Window") { NSApp.keyWindow?.performClose(nil) }
                 .keyboardShortcut("w", modifiers: [.command, .shift])
+        }
+        CommandGroup(replacing: .printItem) {
+            item(.exportPDF, "Export as PDF…")
+            item(.printPage, "Print…").keyboardShortcut("p")
+        }
+        CommandGroup(replacing: .textEditing) {
+            item(.find, "Find on Page…").keyboardShortcut("f")
+            Button("Find Next") { model?.find.next() }
+                .keyboardShortcut("g")
+                .disabled(model?.canPerform(.find) != true)
+            Button("Find Previous") { model?.find.previous() }
+                .keyboardShortcut("g", modifiers: [.command, .shift])
+                .disabled(model?.canPerform(.find) != true)
         }
         CommandGroup(after: .pasteboard) {
             item(.copyLink).keyboardShortcut("c", modifiers: [.command, .shift])
@@ -44,6 +66,16 @@ struct BrowserCommands: Commands {
             Button("Stop") { tab?.stop() }
                 .keyboardShortcut(".")
                 .disabled(tab?.isLoading != true)
+            Divider()
+            Button("Actual Size") { model?.zoom(0) }
+                .keyboardShortcut("0")
+                .disabled(isEmpty)
+            Button("Zoom In") { model?.zoom(1) }
+                .keyboardShortcut("+")
+                .disabled(isEmpty)
+            Button("Zoom Out") { model?.zoom(-1) }
+                .keyboardShortcut("-")
+                .disabled(isEmpty)
             Divider()
         }
         CommandMenu("Go") {
@@ -92,8 +124,8 @@ struct BrowserCommands: Commands {
         }
     }
 
-    private func item(_ action: BrowserAction) -> some View {
-        Button(action.title) { model?.perform(action) }
+    private func item(_ action: BrowserAction, _ title: String? = nil) -> some View {
+        Button(title ?? action.title) { model?.perform(action) }
             .disabled(model?.canPerform(action) != true)
     }
 

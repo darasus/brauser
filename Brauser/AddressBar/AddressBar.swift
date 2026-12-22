@@ -33,6 +33,7 @@ struct AddressBar: View {
         // The bar is always light, frosted glass with dark text, also in dark mode.
         .environment(\.colorScheme, .light)
         .animation(spring, value: model.bar.isOpen)
+        .animation(spring, value: model.find.isOpen)
         .animation(spring, value: model.bar.rows.count)
         .animation(spring, value: model.bar.isUntouched)
         .animation(spring, value: model.card)
@@ -103,6 +104,8 @@ struct AddressBar: View {
                     }
                     .padding(.horizontal, 19)
                     .transition(.opacity)
+                } else if model.find.isOpen {
+                    FindBar(find: model.find).transition(.opacity)
                 } else {
                     RestingBar(model: model, hovered: hovered && !compact).transition(.opacity)
                 }
@@ -126,7 +129,7 @@ struct AddressBar: View {
         .clipShape(.capsule)
         .overlay { LoadingRing(progress: tab.progress, isLoading: tab.isLoading) }
         .contentShape(.capsule)
-        .onTapGesture { if !model.bar.isOpen { model.bar.open() } }
+        .onTapGesture { if !model.bar.isOpen, !model.find.isOpen { model.bar.open() } }
         .onHover { hovered = $0 }
         .glassEffect(.readable.interactive(), in: .capsule)
         .glassEffectID("bar", in: glass)
@@ -191,7 +194,7 @@ private struct RestingBar: View {
     }
 }
 
-private struct BarButton: View {
+struct BarButton: View {
     let title: String
     let icon: String
     var enabled = true
@@ -217,7 +220,7 @@ private struct BarButton: View {
     }
 }
 
-private struct BarIcon: View {
+struct BarIcon: View {
     let icon: String
     var hovered = false
 
@@ -242,6 +245,9 @@ private struct MoreMenu: View {
             }
             Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
             if let url = model.browser.active.address { ShareLink(item: url) }
+            Divider()
+            Button("Find on Page", systemImage: "text.magnifyingglass") { model.perform(.find) }
+            Button("Print…", systemImage: "printer") { model.perform(.printPage) }
             Divider()
             Button("History", systemImage: "clock") { model.perform(.history) }
             Button("Bookmarks", systemImage: "book") { model.perform(.bookmarks) }

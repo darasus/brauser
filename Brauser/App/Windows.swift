@@ -93,6 +93,8 @@ final class Windows: NSObject, NSWindowDelegate {
             if tabs.indices.contains(index) { model.browser.select(index) }
             return true
         }
+        // "+" without having to hold ⇧.
+        if flags == .command, event.charactersIgnoringModifiers == "=" { model.zoom(1); return true }
         if flags == [.command, .shift], event.keyCode == 30 || event.keyCode == 33 {
             if event.keyCode == 30 { model.browser.nextTab() } else { model.browser.previousTab() }
             return true

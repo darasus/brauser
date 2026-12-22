@@ -6,7 +6,8 @@ enum BrowserAction: String, CaseIterable {
     case newTab, closeTab, reopenTab, pinTab, moveTabToWindow, toggleTabs
     case newWindow, newPrivateWindow
     case reload, copyLink, addBookmark
-    case history, bookmarks, downloads
+    case find, printPage, exportPDF, openFile
+    case history, bookmarks, downloads, clearData
 
     var title: String {
         switch self {
@@ -24,6 +25,11 @@ enum BrowserAction: String, CaseIterable {
         case .copyLink: "Copy Link"
         case .addBookmark: "Bookmark This Page"
         case .downloads: "Downloads"
+        case .find: "Find on Page"
+        case .printPage: "Print"
+        case .exportPDF: "Export as PDF"
+        case .openFile: "Open File"
+        case .clearData: "Clear Browsing Data"
         }
     }
 
@@ -43,6 +49,11 @@ enum BrowserAction: String, CaseIterable {
         case .copyLink: "link"
         case .addBookmark: "bookmark"
         case .downloads: "arrow.down.circle"
+        case .find: "text.magnifyingglass"
+        case .printPage: "printer"
+        case .exportPDF: "arrow.down.document"
+        case .openFile: "folder"
+        case .clearData: "eraser"
         }
     }
 
@@ -63,6 +74,10 @@ enum BrowserAction: String, CaseIterable {
         case .copyLink: "⇧⌘C"
         case .addBookmark: "⌘D"
         case .downloads: "⌥⌘L"
+        case .find: "⌘F"
+        case .printPage: "⌘P"
+        case .openFile: "⌘O"
+        case .exportPDF, .clearData: ""
         }
         #else
         ""
@@ -79,6 +94,9 @@ enum BrowserAction: String, CaseIterable {
         case .copyLink: "url address"
         case .addBookmark: "save favourite favorite"
         case .downloads: "files"
+        case .find: "search"
+        case .exportPDF: "save"
+        case .clearData: "delete history cookies cache"
         default: ""
         }
     }

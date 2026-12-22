@@ -38,6 +38,8 @@ final class BarModel {
     func open(_ destination: Destination = .thisTab) {
         guard let app else { return }
         let tab = app.browser.active
+        app.find.close()
+        app.library = nil
         self.destination = tab.isBlank ? .thisTab : destination
         typed = destination == .newTab || tab.isBlank ? "" : tab.address?.absoluteString ?? ""
         isUntouched = true

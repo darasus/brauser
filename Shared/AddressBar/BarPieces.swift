@@ -2,10 +2,11 @@ import SwiftUI
 
 /// What the bar shows, most important first. The Mac's bar and the iPhone's both ask this.
 enum BarLine: Equatable {
-    case typing, status, idle
+    case typing, finding, status, idle
 
     static func current(_ model: AppModel) -> BarLine {
         if model.bar.isOpen { return .typing }
+        if model.find.isOpen { return .finding }
         return model.status != nil ? .status : .idle
     }
 }
@@ -76,9 +77,13 @@ extension View {
         self
             .onChange(of: model.browser.active.url) { _, _ in
                 model.browser.active.isScrolledDown = false
+                model.find.close()
                 Autofill.shared.tabChanged()
             }
-            .onChange(of: model.browser.active.id) { _, _ in Autofill.shared.tabChanged() }
+            .onChange(of: model.browser.active.id) { _, _ in
+                Autofill.shared.tabChanged()
+                model.find.close()
+            }
     }
 }
 

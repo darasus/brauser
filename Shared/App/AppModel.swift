@@ -4,7 +4,7 @@ import SwiftUI
 
 /// A glass card shown above the address bar.
 enum Card: Equatable {
-    case downloads
+    case downloads, clearData
 }
 
 /// One window: its tabs, its address bar, and what is open above it.
@@ -12,6 +12,7 @@ enum Card: Equatable {
 final class AppModel {
     let browser: BrowserModel
     let bar = BarModel()
+    let find = PageFind()
 
     /// Short feedback shown in the bar for a moment.
     private(set) var status: String?
@@ -39,6 +40,7 @@ final class AppModel {
         browser = BrowserModel(isPrivate: isPrivate, pins: .shared, restoring: saved, adopting: tab)
         LeftoverAPIKey.delete()
         bar.app = self
+        find.app = self
         browser.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
         browser.onChange = { Session.shared.save() }
         browser.onClosed = { [weak browser] tab, index in
@@ -108,6 +110,10 @@ final class AppModel {
         case .pinTab: !isPrivate && !browser.active.isBlank && browser.active.pin == nil
         case .moveTabToWindow: Self.openWindow != nil && browser.active.pin == nil && browser.regular.count > 1
         case .reload, .copyLink: !browser.active.isBlank
+        case .clearData: true
+        case .find: !browser.active.isBlank && browser.active.problem == nil
+        case .printPage, .exportPDF: Self.hasPanels && !browser.active.isBlank && browser.active.problem == nil
+        case .openFile: Self.hasPanels
         case .addBookmark: browser.active.address.map(History.isWorthKeeping) ?? false
         }
     }
@@ -130,7 +136,40 @@ final class AppModel {
         case .copyLink: copyLink()
         case .addBookmark: toggleBookmark()
         case .downloads: card = .downloads
+        case .clearData:
+            library = nil
+            card = .clearData
+        case .find: find.open()
+        #if os(macOS)
+        case .printPage: printPage()
+        case .exportPDF: exportPDF()
+        case .openFile: openFile()
+        #else
+        case .printPage, .exportPDF, .openFile: break
+        #endif
         }
+    }
+
+    #if os(macOS)
+    private static let hasPanels = true
+    #else
+    private static let hasPanels = false
+    #endif
+
+    /// Bigger, smaller, or back to the usual size with 0. Remembered for the site.
+    func zoom(_ step: Int) {
+        let tab = browser.active
+        guard !tab.isBlank else { return }
+        let level = step == 0 ? 1 : Zoom.step(from: tab.zoom, by: step)
+        tab.setZoom(level)
+        if !isPrivate {
+            Zoom.set(level, for: tab.host)
+            // Other tabs of the site follow.
+            for window in Session.shared.windows where !window.isPrivate {
+                for other in window.browser.tabs where other.host == tab.host { other.setZoom(level) }
+            }
+        }
+        show("\(Int((level * 100).rounded()))%", for: .seconds(1.2))
     }
 
     /// ⌘W. With nothing left but a start page, that is the window.
@@ -186,6 +225,8 @@ final class AppModel {
             browser.active.answer(question, .no)
         } else if bar.isOpen {
             bar.close()
+        } else if find.isOpen {
+            find.close()
         } else if library != nil {
             library = nil
         } else if card != nil {

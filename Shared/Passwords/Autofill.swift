@@ -358,10 +358,10 @@ final class PageAutofill {
         let host = SiteDomain.normalized(host)
         switch body["type"] as? String {
         case "focus":
-            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = Self.rect(body["rect"]) else { return }
+            guard let kind = (body["kind"] as? String).flatMap(FieldKind.init), let rect = place(body["rect"]) else { return }
             autofill.fieldFocused(self, kind: kind, field: rect, host: host)
         case "move":
-            if let rect = Self.rect(body["rect"]) { autofill.fieldMoved(self, to: rect) }
+            if let rect = place(body["rect"]) { autofill.fieldMoved(self, to: rect) }
         case "dismiss":
             autofill.fieldLeft(self)
         case "key":
@@ -374,6 +374,12 @@ final class PageAutofill {
         default:
             break
         }
+    }
+
+    /// Where a field is on screen: the page measures in its own points, which zoom makes bigger.
+    private func place(_ any: Any?) -> CGRect? {
+        let zoom = tab?.webView?.pageZoom ?? 1
+        return Self.rect(any)?.applying(CGAffineTransform(scaleX: zoom, y: zoom))
     }
 
     private static func rect(_ any: Any?) -> CGRect? {

@@ -67,6 +67,7 @@ extension PageDelegate: WKNavigationDelegate {
         tab?.dismissQuestions()
         tab?.recordVisit()
         tab?.iconURL = nil
+        if let tab { tab.setZoom(tab.isPrivate ? tab.zoom : Zoom.level(for: tab.host)) }
     }
 
     func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: any Error) {
@@ -189,6 +190,11 @@ extension PageDelegate: WKUIDelegate {
     }
 
     #if os(macOS)
+    /// `window.print()`. WebKit has no public call for it; without this one, a page's own Print
+    /// button would do nothing.
+    @objc(_webView:printFrame:)
+    func webView(_ webView: WKWebView, printFrame frame: NSObject) { AppModel.printPage(webView) }
+
     func webView(_ webView: WKWebView, runOpenPanelWith parameters: WKOpenPanelParameters, initiatedByFrame frame: WKFrameInfo) async -> [URL]? {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection

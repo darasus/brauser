@@ -25,6 +25,9 @@ struct SavedWindow: Codable, Equatable {
 final class Session {
     static let shared = Session(file: History.isTesting ? nil : .brauserSupport.appending(path: "session.json", directoryHint: .notDirectory))
 
+    /// Whether the windows of last time open again.
+    static let restoresKey = "restoresWindows"
+
     enum Closed {
         case tab(SavedTab, index: Int, window: UUID)
         case window(SavedWindow)
@@ -45,6 +48,7 @@ final class Session {
     /// The windows of last time.
     func restore() -> [SavedWindow] {
         isReady = true
+        guard UserDefaults.standard.object(forKey: Self.restoresKey) as? Bool ?? true else { return [] }
         guard let file, let data = try? Data(contentsOf: file) else { return [] }
         return (try? JSONDecoder().decode([SavedWindow].self, from: data)) ?? []
     }

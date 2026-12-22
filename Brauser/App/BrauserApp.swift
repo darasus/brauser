@@ -8,6 +8,7 @@ struct BrauserApp: App {
         // The browser windows are made in Windows.swift.
         Settings {
             TabView {
+                SwiftUI.Tab("General", systemImage: "gearshape") { GeneralSettings() }
                 SwiftUI.Tab("Passwords", systemImage: "key.fill") { PasswordsSettings() }
                 SwiftUI.Tab("Updates", systemImage: "arrow.down.circle") { UpdatesSettings() }
             }

@@ -34,6 +34,13 @@ struct LibraryView: View {
                 .padding(.horizontal, 11)
                 .frame(height: 30)
                 .background(.primary.opacity(0.07), in: .capsule)
+                if section == .history {
+                    Button("Clear…") {
+                        close()
+                        model.perform(.clearData)
+                    }
+                    .fixedSize()
+                }
                 #if os(macOS)
                 Button("Close", systemImage: "xmark", action: close)
                     .labelStyle(.iconOnly)
