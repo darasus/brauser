@@ -2,8 +2,8 @@ import Foundation
 import SwiftUI
 import WebKit
 
-/// Brauser's scripts for every page, in its own content world, and the setup of a page.
-enum PageBridge {
+/// How a page is set up: Brauser's scripts, in their own content world, and WebKit's settings.
+enum PageSetup {
     static let world = WKContentWorld.world(name: "brauser")
 
     static func resource(_ name: String) -> String {
@@ -19,19 +19,6 @@ enum PageBridge {
     /// Passkeys: in the page's world, where sites call WebAuthn.
     static let passkeyScript = WKUserScript(source: resource("Passkeys"), injectionTime: .atDocumentStart,
                                             forMainFrameOnly: true, in: .page)
-
-    /// Keeps links that open new windows in the same view, since Brauser shows one page at a time.
-    static let sameWindowLinks = WKUserScript(
-        source: """
-        document.addEventListener('click', (e) => {
-          const a = e.target.closest && e.target.closest('a[target]');
-          if (a && a.target !== '_self') a.target = '_self';
-        }, true);
-        """,
-        injectionTime: .atDocumentStart,
-        forMainFrameOnly: false,
-        in: world
-    )
 
     /// Tells Brauser which way the page is being scrolled, so the input can shrink out of the
     /// way while reading (as in Safari on iPhone). Follows the page and big scrolling panels,
@@ -105,18 +92,30 @@ enum PageBridge {
         in: world
     )
 
-    static func makeConfiguration(autofill: PageAutofill, events: PageEvents) -> WebPage.Configuration {
-        var configuration = WebPage.Configuration()
-        let content = configuration.userContentController
-        content.addUserScript(sameWindowLinks)
-        content.addUserScript(autofillScript)
-        content.addUserScript(passkeyScript)
-        content.addUserScript(scrollWatch)
-        content.add(events, contentWorld: world, name: "brauserPage")
-        content.add(PasswordMessages(autofill), contentWorld: world, name: "brauserPasswords")
-        content.addScriptMessageHandler(PasskeyMessages(autofill), contentWorld: .page, name: "brauserPasskeys")
+    /// Every page's scripts and the ears for their messages. One for all of them: a message
+    /// says which page it came from, and windows that sites open get these without extra work.
+    static let content: WKUserContentController = {
+        let content = WKUserContentController()
+        for script in [autofillScript, passkeyScript, scrollWatch] { content.addUserScript(script) }
+        content.add(PageEvents(), contentWorld: world, name: "brauserPage")
+        content.add(PasswordMessages(), contentWorld: world, name: "brauserPasswords")
+        content.addScriptMessageHandler(PasskeyMessages(), contentWorld: .page, name: "brauserPasskeys")
+        return content
+    }()
+
+    static func configuration() -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.userContentController = content
         // Identify as Safari so sites serve their normal pages.
         configuration.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
+        configuration.preferences.isElementFullscreenEnabled = true
+        // No windows a click didn't ask for.
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Sound waits for a click, as in Safari; silent video may play.
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        #if os(iOS)
+        configuration.allowsInlineMediaPlayback = true
+        #endif
         return configuration
     }
 }
@@ -130,10 +129,9 @@ struct PageColor: Equatable, Sendable {
 
 /// Messages about the page itself: which way it's scrolling and its colour at the bottom.
 final class PageEvents: NSObject, WKScriptMessageHandler {
-    weak var tab: Tab?
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any], let tab else { return }
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
+              let tab = (message.webView as? PageWebView)?.tab else { return }
         switch body["type"] as? String {
         case "scroll":
             let down = body["state"] as? String == "down"

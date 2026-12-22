@@ -22,20 +22,19 @@ struct MobileRootView: View {
             Group {
                 if tab.isBlank {
                     MobileStartPage(model: model)
-                } else {
-                    WebView(tab.page)
-                        .webViewBackForwardNavigationGestures(.enabled)
-                        // The page blurs and fades into its own colour under the input.
-                        // Saved passwords and passkeys under the sign-in field that has focus. The
-                        // page counts its coordinates from under the status bar, which is where this
-                        // overlay starts too; it only reaches further down, to the screen's bottom.
+                } else if let page = tab.webView {
+                    PageView(webView: page, bottomSpace: Self.bottomSpace)
+                        .ignoresSafeArea()
+                        // Saved passwords and passkeys under the sign-in field that has focus, in
+                        // the page's own coordinates.
                         .overlay(alignment: .topLeading) {
                             AutofillMenuView(tabID: tab.id).ignoresSafeArea(.container, edges: .bottom)
                         }
-                        // On iOS the web view already runs edge to edge and keeps its content clear
-                        // of the safe area. Widening that area at the bottom makes a page's end
-                        // (a site's footer) scroll clear of the input bar too.
-                        .safeAreaPadding(.bottom, Self.bottomSpace)
+                        .overlay {
+                            if let problem = tab.problem {
+                                PageProblemView(problem: problem, tab: tab).ignoresSafeArea().transition(.opacity)
+                            }
+                        }
                 }
             }
             .id(tab.id)
@@ -74,7 +73,7 @@ struct MobileRootView: View {
             }
         }
         // Behind the status bar: the site's own colour when it names one.
-        .background((tab.isBlank ? Color.black : tab.page.themeColor ?? Color(.systemBackground)).ignoresSafeArea())
+        .background((tab.isBlank ? Color.black : tab.themeColor ?? Color(.systemBackground)).ignoresSafeArea())
         .followsPages(model)
         .sheet(item: $sheet) { which in
             switch which {

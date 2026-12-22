@@ -25,11 +25,11 @@ struct BrauserApp: App {
                 Button("Open Address…") { model.beginTyping() }
                     .keyboardShortcut("l")
                 Divider()
-                Button("Back") { _ = model.browser.back() }
+                Button("Back") { model.browser.active.goBack() }
                     .keyboardShortcut("[")
-                Button("Forward") { _ = model.browser.forward() }
+                Button("Forward") { model.browser.active.goForward() }
                     .keyboardShortcut("]")
-                Button("Reload") { model.browser.reload() }
+                Button("Reload") { model.browser.active.reload() }
                     .keyboardShortcut("r")
                 Divider()
                 Button(model.showsTabs ? "Hide Tabs" : "Show Tabs") { model.toggleTabs() }

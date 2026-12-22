@@ -62,7 +62,7 @@ extension View {
     /// belonged to the old one.
     func followsPages(_ model: AppModel) -> some View {
         self
-            .onChange(of: model.browser.active.page.url) { _, _ in
+            .onChange(of: model.browser.active.url) { _, _ in
                 model.browser.active.isScrolledDown = false
                 Autofill.shared.tabChanged()
             }

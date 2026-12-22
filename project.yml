@@ -46,6 +46,8 @@ targets:
         # The same number: it is what an installed copy compares to decide whether a release is newer.
         CFBundleVersion: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
+        NSCameraUsageDescription: A website you are visiting wants to use the camera. Brauser asks you about each site first.
+        NSMicrophoneUsageDescription: A website you are visiting wants to use the microphone. Brauser asks you about each site first.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
         # Updates (Sparkle). The feed is a file on the newest GitHub release.
@@ -64,6 +66,9 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
+        # For websites, which ask first.
+        com.apple.security.device.camera: true
+        com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-only: true
         # Downloads are saved in the Downloads folder.
         com.apple.security.files.downloads.read-write: true
@@ -113,6 +118,8 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+        NSCameraUsageDescription: A website you are visiting wants to use the camera. Brauser asks you about each site first.
+        NSMicrophoneUsageDescription: A website you are visiting wants to use the microphone. Brauser asks you about each site first.
         NSFaceIDUsageDescription: Brauser asks for Face ID before it fills in or shows a saved password.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true

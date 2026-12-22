@@ -34,6 +34,7 @@ final class AppModel {
     init() {
         LeftoverAPIKey.delete()
         Autofill.shared.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
+        browser.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
     }
 
     // MARK: The address bar
@@ -62,6 +63,7 @@ final class AppModel {
     /// Escape: close whatever is open above the bar.
     func cancel() {
         Autofill.shared.cancel()
+        if let question = browser.active.questions.first { browser.active.answer(question, .no) }
         card = nil
         endTyping()
     }
@@ -90,7 +92,7 @@ final class AppModel {
     // MARK: Page actions
 
     func copyLink() {
-        guard let url = browser.active.page.url else { return }
+        guard let url = browser.active.address else { return }
         Clipboard.copy(url.absoluteString)
         endTyping()
         show("Link copied")

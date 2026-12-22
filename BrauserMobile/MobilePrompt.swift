@@ -25,6 +25,8 @@ struct MobilePrompt: View {
                     PasskeyChoiceCard(choice: choice).card(in: glass)
                 } else if let offer = Autofill.shared.offer {
                     SaveOfferCard(offer: offer).card(in: glass)
+                } else if let question = model.browser.active.questions.first {
+                    PageQuestionCard(question: question, tab: model.browser.active).id(question.id).card(in: glass)
                 } else if let card = model.card {
                     CardView(card: card, model: model).card(in: glass)
                 } else if model.phase == .typing {
@@ -47,6 +49,7 @@ struct MobilePrompt: View {
         .environment(\.colorScheme, .light)
         .animation(spring, value: model.phase)
         .animation(spring, value: model.card)
+        .animation(spring, value: model.browser.active.questions.first?.id)
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
@@ -153,9 +156,9 @@ private struct MobileActions: View {
 
             Menu {
                 if !tab.isBlank {
-                    Button("Back", systemImage: "chevron.backward") { act { _ = model.browser.back() } }
-                    Button("Forward", systemImage: "chevron.forward") { act { _ = model.browser.forward() } }
-                    Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.reload() } }
+                    Button("Back", systemImage: "chevron.backward") { act { model.browser.active.goBack() } }
+                    Button("Forward", systemImage: "chevron.forward") { act { model.browser.active.goForward() } }
+                    Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.active.reload() } }
                     Button("Copy Link", systemImage: "link") { model.copyLink() }
                     Divider()
                 }

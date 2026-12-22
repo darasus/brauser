@@ -33,6 +33,14 @@ struct GlassPrompt: View {
                         .glassEffect(.readable, in: .rect(cornerRadius: 26))
                         .glassEffectID("card", in: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if let question = model.browser.active.questions.first {
+                    PageQuestionCard(question: question, tab: model.browser.active)
+                        .id(question.id)
+                        .frame(maxWidth: 460)
+                        .hitArea("question", in: $hitAreas)
+                        .glassEffect(.readable, in: .rect(cornerRadius: 26))
+                        .glassEffectID("card", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
                 } else if let card = model.card {
                     CardView(card: card, model: model)
                         .frame(maxWidth: 560)
@@ -63,6 +71,7 @@ struct GlassPrompt: View {
         .environment(\.colorScheme, .light)
         .animation(spring, value: model.phase)
         .animation(spring, value: model.card)
+        .animation(spring, value: model.browser.active.questions.first?.id)
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
@@ -123,7 +132,7 @@ struct GlassPrompt: View {
         }
         .frame(width: compact ? min(max(siteWidth + 48, 120), 320) : capsuleWidth, height: compact ? 32 : 48)
         .clipShape(.capsule)
-        .overlay { LoadingRing(progress: model.browser.active.page.estimatedProgress, isLoading: model.browser.active.page.isLoading) }
+        .overlay { LoadingRing(progress: model.browser.active.progress, isLoading: model.browser.active.isLoading) }
         .contentShape(.capsule)
         .onTapGesture {
             if model.phase == .idle { model.beginTyping() }
@@ -193,7 +202,7 @@ private struct PromptActions: View {
         let tab = model.browser.active
         HStack(spacing: 10) {
             if !tab.isBlank {
-                if tab.page.url != nil {
+                if tab.address != nil {
                     Button { model.copyLink() } label: { ChipLabel(title: "Copy Link", icon: "link") }
                         .chip(id: "copy", in: glass)
                 }
@@ -273,7 +282,7 @@ private struct OutsideClick: NSViewRepresentable {
 }
 
 private enum PromptSpace {
-    static let name = "prompt"
+    nonisolated static let name = "prompt"
 }
 
 private extension View {

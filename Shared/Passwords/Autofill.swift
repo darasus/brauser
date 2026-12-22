@@ -178,21 +178,21 @@ final class Autofill {
         var arguments: [String: Any] = [:]
         arguments["u"] = username ?? NSNull()
         arguments["p"] = password ?? NSNull()
-        let filled = try? await tab.page.callJavaScript(
+        let filled = try? await tab.run(
             "return window.__brauserPasswords ? window.__brauserPasswords.fill(u, p) : false",
-            arguments: arguments, contentWorld: PageBridge.world
+            arguments
         )
         return filled as? Bool ?? false
     }
 
     /// Tells the page script whether arrow keys and Return belong to the menu.
     private func syncMenuState() {
-        guard let page = menuPage?.tab?.page else { return }
+        guard let tab = menuPage?.tab else { return }
         let open = menu != nil, selected = menu?.selection != nil
         Task {
-            _ = try? await page.callJavaScript(
+            _ = try? await tab.run(
                 "window.__brauserPasswords && window.__brauserPasswords.setMenu(open, selected)",
-                arguments: ["open": open, "selected": selected], contentWorld: PageBridge.world
+                ["open": open, "selected": selected]
             )
         }
     }
@@ -319,6 +319,11 @@ final class Autofill {
     }
 
     func tabChanged() { closeMenu() }
+
+    func closed(_ page: PageAutofill) {
+        fieldLeft(page)
+        if let choice, choice.tabID == page.tab?.id { finishChoice(nil) }
+    }
 }
 
 /// A WebAuthn answer, carried across `await`s.
@@ -392,6 +397,13 @@ final class PageAutofill {
         current.continuation.resume(returning: PasskeyReply(value: reply))
     }
 
+    /// The tab is closing. A request that still waits has to be answered.
+    func closed() {
+        conditional?.continuation.resume(returning: PasskeyReply(value: WebAuthn.Failure.aborted.reply))
+        conditional = nil
+        autofill.closed(self)
+    }
+
     func abort(_ requestID: Int) {
         if let pending = conditional, pending.request.requestID == requestID {
             conditional = nil
@@ -403,23 +415,19 @@ final class PageAutofill {
 
 /// Messages from `Autofill.js` (Brauser's content world, main frame).
 final class PasswordMessages: NSObject, WKScriptMessageHandler {
-    weak var page: PageAutofill?
-    init(_ page: PageAutofill) { self.page = page }
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else { return }
-        page?.received(body, host: message.frameInfo.securityOrigin.host)
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
+              let page = (message.webView as? PageWebView)?.tab?.autofill else { return }
+        page.received(body, host: message.frameInfo.securityOrigin.host)
     }
 }
 
 /// WebAuthn calls from `Passkeys.js` (the page's world, main frame). The origin comes from
 /// WebKit's frame info, not from anything the page says.
 final class PasskeyMessages: NSObject, WKScriptMessageHandlerWithReply {
-    weak var page: PageAutofill?
-    init(_ page: PageAutofill) { self.page = page }
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) async -> (Any?, String?) {
-        guard let page, message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else {
+        guard let page = (message.webView as? PageWebView)?.tab?.autofill,
+              message.frameInfo.isMainFrame, let body = message.body as? [String: Any] else {
             return (WebAuthn.Failure.notAllowed.reply, nil)
         }
         if body["type"] as? String == "abort" {

@@ -50,7 +50,7 @@ the vault key is an ordinary file.
 
 While you read, the page blurs and fades into its own colour under the input, as in Safari on iPhone: a small page script reads the colour at the bottom of what's showing, so a dark footer gets a dark fade.
 Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top, or opening a page brings it back. It stays small at the end of a page. Click the pill to type.
-The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`, reached through `WebPage`'s stored web view by reflection (`Tab.reserveBottomSpace`); if a WebKit update renames that property, pages end under the input again and nothing else breaks.
+The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`.
 
 The list of tabs sits on the window's frame, like Dia's: the page slides over to make room and the input stays centred over the page. Click a tab to switch, the × that appears under the pointer to close it, **New Tab** at the top to add one; right-click for Close Other Tabs and Copy Link. Each row shows the site's icon (read from the page) or a spinner while it loads. Whether the list is open is remembered.
 
@@ -68,13 +68,18 @@ Everything is in one file, `Application Support/Brauser/Passwords/vault` in the 
 
 Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `-selfTestURL https://…` (loads a page and logs the sign-in fields found, the vault and the menu) and with it `-selfTestJS "…"` (runs that on the page; it may `await`).
 
+## Pages
+
+- **Links.** ⌘-click or the middle button opens a link in a tab behind this one, with ⇧ in front. Links and scripts that open a new window get a tab beside the page, still tied to it, so "Sign in with…" windows work. Closing it goes back to the page it came from. Windows no click asked for are blocked.
+- **Questions.** A page's messages, its camera and microphone requests, sites that ask for a name and password, and links to other apps show in the card above the bar, with the site's real name.
+- **Errors.** A page that can't open says why and what to do. For a certificate that can't be trusted, **More…** offers to open it anyway, for that exact certificate until you quit. A page that crashes loads again by itself once.
+
 ## Downloads
 
 A link to a file, or a page that hands one over, downloads it. A small pill above the input shows it for a moment when it starts, finishes or fails; click the pill for the whole list. The list is also under the **Downloads** chip (Mac, once there is something in it), **More › Downloads** (iPhone) and ⌥⌘ L.
 
 On the Mac files go to the Downloads folder; on the iPhone to Brauser's folder in the Files app. A file is written somewhere else first and moved when it is complete, and never replaces one that is there. Nothing opens by itself, and macOS checks a downloaded app before it first runs, as with any browser. A failed download starts again from the beginning. Quitting stops the ones that are running.
 
-`WebPage` can answer "download this" but doesn't hand over the download that follows, so `DownloadCatcher` stands in front of its navigation delegate, reached by reflection (`Tab.webView`). The test `aPageCanSaveAFile` goes the whole way through WebKit and fails if an update closes that way.
 
 ## Updates
 
@@ -143,12 +148,12 @@ into both; each app's own folder holds only its screens.
 
 ```
 Shared/App           AppModel (one window: the address bar's state and its tabs)
-Shared/Browser       tabs (WebPage per tab), Address (what was typed: an address or a search)
+Shared/Browser       tabs (Tab owns a WKWebView), Address (what was typed: an address or a search)
 Shared/Prompt        PromptPieces (what the bar shows, chips, the fade under it), CardView
-Shared/PageControl   PageBridge (Brauser's page scripts and the setup of a page)
+Shared/Page          one page: PageScripts (setup and Brauser's scripts), PageDelegate (links, popups, permissions, sign-in), PageQuestion (dialogs), PageProblem (error pages), PageWebView
 Shared/StartPage     mesh-gradient start page
 Shared/Passwords     PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
-Shared/Downloads     Downloads (the list and WebKit's download delegate), PageNavigation (what is a download, DownloadCatcher), DownloadViews
+Shared/Downloads     Downloads (the list and WebKit's download delegate), DownloadViews
 Shared/Platform.swift  the few calls that differ between the Mac and the iPhone (clipboard, images)
 
 Brauser/             macOS only: BrauserApp (menus), RootView (Arc-style frame), GlassPrompt (the capsule), TabsSidebar, Updates (Sparkle)
@@ -160,6 +165,6 @@ The Xcode project is generated from `project.yml` and isn't committed.
 
 ## Known gaps
 
-- Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
+- Sites can't ask for your location or send notifications: WebKit doesn't offer those to apps.
 - No history or bookmarks yet.
 - Passwords can't be edited or added by hand in Settings yet, only saved while signing in or imported. Sign-in forms inside frames aren't filled.
