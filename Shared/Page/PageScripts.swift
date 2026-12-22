@@ -2,27 +2,9 @@ import Foundation
 import SwiftUI
 import WebKit
 
-/// An element on the page the agent can act on.
-struct PageElement: Equatable, Sendable {
-    var id: Int
-    var label: String
-    var role: String
-    var score: Double = 0
-
-    init?(_ any: Any?) {
-        guard let dict = any as? [String: Any], let id = (dict["id"] as? NSNumber)?.intValue else { return nil }
-        self.id = id
-        label = dict["label"] as? String ?? ""
-        role = dict["role"] as? String ?? ""
-        score = (dict["score"] as? NSNumber)?.doubleValue ?? 0
-    }
-}
-
-/// Calls into `PageAgent.js`, which runs in Brauser's own content world.
-final class PageBridge {
+/// How a page is set up: Brauser's scripts, in their own content world, and WebKit's settings.
+enum PageSetup {
     static let world = WKContentWorld.world(name: "brauser")
-
-    static let agentSource = resource("PageAgent")
 
     static func resource(_ name: String) -> String {
         guard let url = Bundle.main.url(forResource: name, withExtension: "js"),
@@ -37,19 +19,6 @@ final class PageBridge {
     /// Passkeys: in the page's world, where sites call WebAuthn.
     static let passkeyScript = WKUserScript(source: resource("Passkeys"), injectionTime: .atDocumentStart,
                                             forMainFrameOnly: true, in: .page)
-
-    /// Keeps links that open new windows in the same view, since Brauser shows one page at a time.
-    static let sameWindowLinks = WKUserScript(
-        source: """
-        document.addEventListener('click', (e) => {
-          const a = e.target.closest && e.target.closest('a[target]');
-          if (a && a.target !== '_self') a.target = '_self';
-        }, true);
-        """,
-        injectionTime: .atDocumentStart,
-        forMainFrameOnly: false,
-        in: world
-    )
 
     /// Tells Brauser which way the page is being scrolled, so the input can shrink out of the
     /// way while reading (as in Safari on iPhone). Follows the page and big scrolling panels,
@@ -123,113 +92,32 @@ final class PageBridge {
         in: world
     )
 
-    static func makeConfiguration(autofill: PageAutofill, events: PageEvents) -> WebPage.Configuration {
-        var configuration = WebPage.Configuration()
-        let content = configuration.userContentController
-        content.addUserScript(sameWindowLinks)
-        content.addUserScript(autofillScript)
-        content.addUserScript(passkeyScript)
-        content.addUserScript(scrollWatch)
-        content.add(events, contentWorld: world, name: "brauserPage")
-        content.add(PasswordMessages(autofill), contentWorld: world, name: "brauserPasswords")
-        content.addScriptMessageHandler(PasskeyMessages(autofill), contentWorld: .page, name: "brauserPasskeys")
+    /// Every page's scripts and the ears for their messages. One for all of them: a message
+    /// says which page it came from, and windows that sites open get these without extra work.
+    static let content: WKUserContentController = {
+        let content = WKUserContentController()
+        for script in [autofillScript, passkeyScript, scrollWatch] { content.addUserScript(script) }
+        content.add(PageEvents(), contentWorld: world, name: "brauserPage")
+        content.add(PasswordMessages(), contentWorld: world, name: "brauserPasswords")
+        content.addScriptMessageHandler(PasskeyMessages(), contentWorld: .page, name: "brauserPasskeys")
+        return content
+    }()
+
+    static func configuration(store: WKWebsiteDataStore = .default()) -> WKWebViewConfiguration {
+        let configuration = WKWebViewConfiguration()
+        configuration.websiteDataStore = store
+        configuration.userContentController = content
         // Identify as Safari so sites serve their normal pages.
         configuration.applicationNameForUserAgent = "Version/26.0 Safari/605.1.15"
+        configuration.preferences.isElementFullscreenEnabled = true
+        // No windows a click didn't ask for.
+        configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        // Sound waits for a click, as in Safari; silent video may play.
+        configuration.mediaTypesRequiringUserActionForPlayback = .audio
+        #if os(iOS)
+        configuration.allowsInlineMediaPlayback = true
+        #endif
         return configuration
-    }
-
-    @discardableResult
-    func call(_ page: WebPage, _ expression: String, _ arguments: [String: Any] = [:]) async -> Any? {
-        do {
-            return try await page.callJavaScript(
-                Self.agentSource + "\nreturn window.__brauser." + expression + ";",
-                arguments: arguments,
-                contentWorld: Self.world
-            )
-        } catch {
-            return nil
-        }
-    }
-
-    func match(_ query: String, fieldsOnly: Bool = false, on page: WebPage) async -> PageElement? {
-        PageElement(await call(page, "match(query, fieldsOnly)", ["query": query, "fieldsOnly": fieldsOnly]))
-    }
-
-    func elements(on page: WebPage, limit: Int = 60, fieldsOnly: Bool = false) async -> [PageElement] {
-        let list = await call(page, "elements(limit, fieldsOnly)", ["limit": limit, "fieldsOnly": fieldsOnly]) as? [Any] ?? []
-        return list.compactMap(PageElement.init)
-    }
-
-    func defaultField(on page: WebPage) async -> PageElement? {
-        PageElement(await call(page, "defaultField()"))
-    }
-
-    func describe(_ id: Int, on page: WebPage) async -> PageElement? {
-        PageElement(await call(page, "describe(id)", ["id": id]))
-    }
-
-    func labelInfo(_ number: Int, on page: WebPage) async -> PageElement? {
-        PageElement(await call(page, "labelInfo(n)", ["n": number]))
-    }
-
-    func click(_ id: Int, on page: WebPage) async -> Bool {
-        await call(page, "click(id)", ["id": id]) as? Bool ?? false
-    }
-
-    func fill(_ id: Int, text: String, on page: WebPage) async -> Bool {
-        await call(page, "fill(id, text)", ["id": id, "text": text]) as? Bool ?? false
-    }
-
-    func submit(_ id: Int?, on page: WebPage) async -> Bool {
-        await call(page, "submit(id)", ["id": id ?? 0]) as? Bool ?? false
-    }
-
-    func scroll(by fraction: Double, on page: WebPage) async {
-        await call(page, "scroll(f)", ["f": fraction])
-    }
-
-    func scrollToEdge(bottom: Bool, on page: WebPage) async {
-        await call(page, "scrollEdge(b)", ["b": bottom])
-    }
-
-    func find(_ text: String, on page: WebPage) async -> Bool {
-        await call(page, "find(t)", ["t": text]) as? Bool ?? false
-    }
-
-    func showLabels(on page: WebPage) async -> Int {
-        (await call(page, "showLabels()") as? NSNumber)?.intValue ?? 0
-    }
-
-    func hideLabels(on page: WebPage) async {
-        await call(page, "hideLabels()")
-    }
-
-    func zoom(_ delta: Double, on page: WebPage) async -> Double {
-        (await call(page, "zoom(d)", ["d": delta]) as? NSNumber)?.doubleValue ?? 1
-    }
-
-    func playPause(on page: WebPage) async -> String {
-        await call(page, "playPause()") as? String ?? "none"
-    }
-
-    func isSearchField(_ id: Int?, on page: WebPage) async -> Bool {
-        await call(page, "searchy(id)", ["id": id ?? 0]) as? Bool ?? false
-    }
-
-    /// The visible part of the page as a JPEG, at most `width` points wide.
-    func screenshot(of page: WebPage, width: CGFloat = 1280) async -> Data? {
-        guard let box = await call(page, "viewport()") as? [String: Any],
-              let x = (box["x"] as? NSNumber)?.doubleValue, let y = (box["y"] as? NSNumber)?.doubleValue,
-              let w = (box["w"] as? NSNumber)?.doubleValue, let h = (box["h"] as? NSNumber)?.doubleValue, w > 0, h > 0
-        else { return nil }
-        let rect = CGRect(x: x, y: y, width: w, height: h)
-        guard let data = try? await page.exported(as: .image(region: .rect(rect), snapshotWidth: min(width, w)))
-        else { return nil }
-        return Device.jpeg(from: data)
-    }
-
-    func text(on page: WebPage, max: Int = 8000) async -> String {
-        await call(page, "text(m)", ["m": max]) as? String ?? ""
     }
 }
 
@@ -242,10 +130,9 @@ struct PageColor: Equatable, Sendable {
 
 /// Messages about the page itself: which way it's scrolling and its colour at the bottom.
 final class PageEvents: NSObject, WKScriptMessageHandler {
-    weak var tab: Tab?
-
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any], let tab else { return }
+        guard message.frameInfo.isMainFrame, let body = message.body as? [String: Any],
+              let tab = (message.webView as? PageWebView)?.tab else { return }
         switch body["type"] as? String {
         case "scroll":
             let down = body["state"] as? String == "down"

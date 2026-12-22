@@ -1,9 +1,8 @@
 import SwiftUI
 
-/// The bar at the bottom: the glass input with the voice button beside it. Tap the input to
-/// type, and a row of actions appears above it. Cards for questions, help, saving a password
-/// and the API key grow out of it, as on the Mac.
-struct MobilePrompt: View {
+/// The bar at the bottom: the glass address bar. Tap it to type, and a row of actions
+/// appears above it. Cards for downloads and saving a password grow out of it, as on the Mac.
+struct MobileBar: View {
     @Bindable var model: AppModel
     @Binding var sheet: MobileSheet?
     @Namespace private var glass
@@ -11,7 +10,7 @@ struct MobilePrompt: View {
 
     private let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
 
-    private var line: PromptLine { PromptLine.current(model) }
+    private var line: BarLine { BarLine.current(model) }
 
     /// Scrolled down to read with nothing going on: a small pill with the site's name.
     private var isCompact: Bool {
@@ -22,29 +21,27 @@ struct MobilePrompt: View {
         let compact = isCompact
         GlassEffectContainer(spacing: 6) {
             VStack(spacing: 10) {
-                if let choice = Autofill.shared.choice {
+                if let choice = Autofill.shared.choice(for: model.browser) {
                     PasskeyChoiceCard(choice: choice).card(in: glass)
-                } else if let offer = Autofill.shared.offer {
+                } else if let offer = Autofill.shared.offer(for: model.browser) {
                     SaveOfferCard(offer: offer).card(in: glass)
+                } else if let question = model.browser.active.questions.first {
+                    PageQuestionCard(question: question, tab: model.browser.active).id(question.id).card(in: glass)
                 } else if let card = model.card {
                     CardView(card: card, model: model).card(in: glass)
-                } else if model.phase == .typing {
-                    MobileActions(model: model, sheet: $sheet, glass: glass)
-                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if model.bar.isOpen {
+                    if model.bar.isUntouched {
+                        MobileActions(model: model, sheet: $sheet, glass: glass)
+                            .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                    }
+                    if !model.bar.rows.isEmpty { SuggestionList(bar: model.bar).card(in: glass) }
                 } else if let item = Downloads.shared.highlight {
                     DownloadPill(item: item, model: model)
                         .glassEffect(.readable.interactive(), in: .capsule)
                         .glassEffectID("download", in: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
                 }
-                HStack(spacing: 10) {
-                    capsule(compact: compact)
-                    if !compact {
-                        VoiceButton(model: model)
-                            .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-                            .transition(.scale(0.6).combined(with: .opacity))
-                    }
-                }
+                capsule(compact: compact)
             }
         }
         // On an iPad the bar stays the width of a phone's, in the middle.
@@ -53,25 +50,17 @@ struct MobilePrompt: View {
         .padding(.bottom, compact ? 0 : 6)
         // The bar is always light, frosted glass with dark text, also in dark mode.
         .environment(\.colorScheme, .light)
-        .animation(spring, value: model.phase)
-        .animation(spring, value: model.live.state)
+        .animation(spring, value: model.bar.isOpen)
         .animation(spring, value: model.card)
-        .animation(spring, value: Autofill.shared.offer)
-        .animation(spring, value: Autofill.shared.choice)
+        .animation(spring, value: model.browser.active.questions.first?.id)
+        .animation(spring, value: Autofill.shared.offer(for: model.browser))
+        .animation(spring, value: Autofill.shared.choice(for: model.browser))
         .animation(spring, value: model.status)
         .animation(spring, value: Downloads.shared.highlight?.id)
         .animation(spring, value: Downloads.shared.highlight?.state)
         .animation(.promptReshape, value: compact)
-        .onChange(of: model.phase) { _, phase in
-            fieldFocused = phase == .typing
-        }
-        .onChange(of: fieldFocused) { _, focused in
-            // A tap straight into the field starts typing. Losing focus doesn't end it by
-            // itself: opening the More menu takes focus too, and its row has to stay.
-            if focused, model.phase == .idle { model.beginTyping() }
-        }
-        .onChange(of: model.browser.active.id) { _, _ in
-            if model.phase == .typing { fieldFocused = true }
+        .onChange(of: model.bar.isOpen) { _, open in
+            fieldFocused = open
         }
     }
 
@@ -91,15 +80,14 @@ struct MobilePrompt: View {
             }
         }
         .padding(.horizontal, compact ? 16 : 18)
-        .frame(height: compact ? 32 : VoiceButton.size)
+        .frame(height: compact ? 32 : 48)
         .frame(maxWidth: compact ? 260 : .infinity)
         .fixedSize(horizontal: compact, vertical: false)
         .contentShape(.capsule)
         .onTapGesture {
-            if model.phase == .idle { model.beginTyping() }
-            fieldFocused = true
+            if !model.bar.isOpen { model.bar.open() }
         }
-        .glassEffect(capsuleGlass, in: .capsule)
+        .glassEffect(.readable.interactive(), in: .capsule)
         .glassEffectID("capsule", in: glass)
         // Over a white page, white glass needs a little shadow to be seen at all.
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
@@ -108,31 +96,31 @@ struct MobilePrompt: View {
 
     @ViewBuilder
     private var content: some View {
-        switch line {
-        case .typing, .idle:
-            // The field is there while idle too, so a tap puts the cursor in it at once.
-            ZStack(alignment: .leading) {
-                if model.typedText.isEmpty { PromptPlaceholder() }
-                TextField("", text: $model.typedText)
-                    .textFieldStyle(.plain)
-                    .font(.system(size: 16, weight: .medium))
-                    .textInputAutocapitalization(.never)
-                    .autocorrectionDisabled()
-                    .keyboardType(.webSearch)
-                    .submitLabel(.go)
-                    .focused($fieldFocused)
-                    .onSubmit { model.submitTyped() }
-                    .onAppear { if model.phase == .typing { fieldFocused = true } }
-            }
-        default:
-            PromptLineContent(model: model, line: line)
+        if model.bar.isOpen {
+            TextField("Search or enter an address", text: Binding(get: { model.bar.display }, set: { typed($0) }))
+                .textFieldStyle(.plain)
+                .font(.system(size: 16, weight: .medium))
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .keyboardType(.webSearch)
+                .submitLabel(.go)
+                .focused($fieldFocused)
+                .onSubmit { model.bar.submit() }
+                .onAppear { fieldFocused = true }
+                // The old address is all selected, so typing replaces it.
+                .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
+                    guard fieldFocused, model.bar.isUntouched, let field = note.object as? UITextField else { return }
+                    DispatchQueue.main.async { field.selectAll(nil) }
+                }
+        } else {
+            SiteLabel(model: model).frame(maxWidth: .infinity)
         }
     }
 
-    private var capsuleGlass: Glass {
-        if model.live.isUserSpeaking { return .regular.tint(.red.opacity(0.45)).interactive() }
-        if model.live.isVoice { return .regular.tint(.red.opacity(0.22)).interactive() }
-        return .readable.interactive()
+    /// The phone's field doesn't fill in the rest of an address; the first line offers it.
+    private func typed(_ text: String) {
+        guard text != model.bar.display else { return }
+        model.bar.type(text, deleting: true)
     }
 }
 
@@ -168,19 +156,22 @@ private struct MobileActions: View {
 
             Menu {
                 if !tab.isBlank {
-                    Button("Back", systemImage: "chevron.backward") { act(.back) }
-                    Button("Forward", systemImage: "chevron.forward") { act(.forward) }
-                    Button("Reload", systemImage: "arrow.clockwise") { act(.reload) }
-                    Button("Copy Link", systemImage: "link") { model.copyLink() }
+                    Button("Back", systemImage: "chevron.backward") { act { model.browser.active.goBack() } }
+                    Button("Forward", systemImage: "chevron.forward") { act { model.browser.active.goForward() } }
+                    Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.active.reload() } }
+                    Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
                     Divider()
                 }
-                Button("Downloads", systemImage: "arrow.down.circle") { model.showDownloads() }
-                Button("Passwords", systemImage: "key") { show(.passwords) }
-                Button("OpenAI API Key", systemImage: "waveform") {
-                    model.endTyping()
-                    model.card = .apiKey
+                if model.canPerform(.addBookmark) {
+                    Button(model.isBookmarked ? "Remove Bookmark" : "Bookmark This Page", systemImage: "bookmark") { model.perform(.addBookmark) }
                 }
-                Button("What Can I Say?", systemImage: "sparkles") { act(.help) }
+                if model.canPerform(.reopenTab) {
+                    Button("Reopen Closed Tab", systemImage: "arrow.uturn.backward") { model.perform(.reopenTab) }
+                }
+                Button("History", systemImage: "clock") { model.perform(.history) }
+                Button("Bookmarks", systemImage: "book") { model.perform(.bookmarks) }
+                Button("Downloads", systemImage: "arrow.down.circle") { model.perform(.downloads) }
+                Button("Passwords", systemImage: "key") { show(.passwords) }
             } label: { ChipLabel(title: "More", icon: "ellipsis") }
                 .chip(id: "more", in: glass)
         }
@@ -188,13 +179,13 @@ private struct MobileActions: View {
 
     /// Opens a sheet. The keyboard has to go first, or it stays up over the sheet.
     private func show(_ which: MobileSheet) {
-        model.endTyping()
+        model.bar.close()
         UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
         sheet = which
     }
 
-    private func act(_ command: BrowserCommand) {
-        model.endTyping()
-        Task { await model.perform(command) }
+    private func act(_ action: () -> Void) {
+        model.bar.close()
+        action()
     }
 }

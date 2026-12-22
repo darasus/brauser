@@ -26,11 +26,13 @@
 	<dict>
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
+		<key>NSAllowsLocalNetworking</key>
+		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>A website you are visiting wants to use the camera. Brauser asks you about each site first.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Brauser listens to your voice so you can browse by speaking. Audio is processed on this Mac.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Brauser turns your speech into browser commands on this Mac.</string>
+	<string>A website you are visiting wants to use the microphone. Brauser asks you about each site first.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>

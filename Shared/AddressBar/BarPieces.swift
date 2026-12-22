@@ -1,0 +1,110 @@
+import SwiftUI
+
+/// What the bar shows, most important first. The Mac's bar and the iPhone's both ask this.
+enum BarLine: Equatable {
+    case typing, status, idle
+
+    static func current(_ model: AppModel) -> BarLine {
+        if model.bar.isOpen { return .typing }
+        return model.status != nil ? .status : .idle
+    }
+}
+
+/// The bar at rest: where you are, and whether anyone can listen in. Or a short message.
+struct SiteLabel: View {
+    let model: AppModel
+
+    var body: some View {
+        let tab = model.browser.active
+        Group {
+            if let status = model.status {
+                Text(status)
+            } else if tab.isBlank {
+                Text("Search or enter an address").foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    if isExposed(tab) {
+                        Text("Not Secure").foregroundStyle(.orange)
+                    } else if tab.isSecure, tab.problem == nil {
+                        Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                            .accessibilityLabel("Secure")
+                    }
+                    Text(tab.host.isEmpty ? tab.displayTitle : tab.host)
+                }
+            }
+        }
+        .font(.system(size: 15, weight: .medium))
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .contentTransition(.interpolate)
+    }
+
+    /// Sent in the open. A page on this computer goes nowhere, so that is fine.
+    private func isExposed(_ tab: Tab) -> Bool {
+        tab.problem == nil && tab.address?.scheme == "http" && !Address.isLocal(tab.address)
+    }
+}
+
+/// A chip's title and icon, sized to the whole pill. The size sits inside the button's
+/// label so a click anywhere on the pill counts, not only on its text.
+struct ChipLabel: View {
+    let title: String
+    let icon: String
+
+    var body: some View {
+        Label(title, systemImage: icon)
+            .labelStyle(.titleAndIcon)
+            .font(.system(size: 13, weight: .medium))
+            .padding(.horizontal, 14)
+            .frame(height: 34)
+            .contentShape(.capsule)
+    }
+}
+
+extension View {
+    /// A small glass action pill around a `ChipLabel`.
+    func chip(id: String, in namespace: Namespace.ID) -> some View {
+        self
+            .buttonStyle(.plain)
+            .glassEffect(.readable.interactive(), in: .capsule)
+            .glassEffectID(id, in: namespace)
+    }
+
+    /// Keeps the rest of the app in step with the page on screen: a new address clears what
+    /// belonged to the old one.
+    func followsPages(_ model: AppModel) -> some View {
+        self
+            .onChange(of: model.browser.active.url) { _, _ in
+                model.browser.active.isScrolledDown = false
+                Autofill.shared.tabChanged()
+            }
+            .onChange(of: model.browser.active.id) { _, _ in Autofill.shared.tabChanged() }
+    }
+}
+
+/// A soft edge at the bottom of the page: the page blurs and fades out under the input.
+/// The blur grows in towards the bottom, like iOS's scroll edge effect.
+struct BottomFade: View {
+    var compact: Bool
+    /// The page's own colour down there, so the fade belongs to the page.
+    var color: PageColor?
+
+    var body: some View {
+        let tint = color.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? .white
+        ZStack {
+            Rectangle()
+                .fill(.ultraThinMaterial)
+                .mask(LinearGradient(stops: [.init(color: .clear, location: 0), .init(color: .black.opacity(0.6), location: 0.5),
+                                             .init(color: .black, location: 1)],
+                                     startPoint: .top, endPoint: .bottom))
+            LinearGradient(stops: [.init(color: tint.opacity(0), location: 0), .init(color: tint.opacity(0.5), location: 0.5),
+                                   .init(color: tint.opacity(0.9), location: 1)],
+                           startPoint: .top, endPoint: .bottom)
+        }
+        .environment(\.colorScheme, color?.isDark == true ? .dark : .light)
+        .frame(height: compact ? 92 : 136)
+        .allowsHitTesting(false)
+        .animation(.promptReshape, value: compact)
+        .animation(.easeInOut(duration: 0.35), value: color)
+    }
+}
