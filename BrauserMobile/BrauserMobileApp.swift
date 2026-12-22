@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Brauser on the iPhone and iPad: the same model, voice, page control and passwords as the
+/// Brauser on the iPhone and iPad: the same tabs, downloads and passwords as the
 /// Mac (everything in Shared), under screens made for a phone.
 @main
 struct BrauserMobileApp: App {

@@ -31,8 +31,6 @@
 	</dict>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Brauser asks for Face ID before it fills in or shows a saved password.</string>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Brauser listens to your voice so you can browse by speaking. Audio goes to the voice service only while listening is on.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>

@@ -1,10 +1,9 @@
 # Brauser
 
-A voice-first macOS browser. One full-screen page, one floating Liquid Glass prompt.
-Talk to it and it navigates, searches and works the page for you, silently. It only speaks when you ask it something.
+A browser for macOS, with an iPhone and iPad app beside it. The page fills the window, one glass address bar floats over it, and the tabs sit down the side.
+Pages render in WebKit, the engine Safari uses.
 
-Voice runs on OpenAI's Realtime API (`gpt-realtime-2.1`) over a WebSocket: it hears you, calls browser tools, and can look at a screenshot of the page.
-Pages render in WebKit. Simple typed commands ("back", "scroll down", "open github") run locally without the model. A typed address just opens. Anything else you type goes to the model for one answer; the microphone only comes on from the voice button or ⌥ Space.
+Earlier versions were controlled by voice. The last one is at the tag `last-with-voice`.
 
 ## Run
 
@@ -21,11 +20,9 @@ xcodebuild -project Brauser.xcodeproj -scheme Brauser -derivedDataPath build/DD 
 open build/DD/Build/Products/Debug/Brauser.app
 ```
 
-Needs macOS 26+ (iOS 26+ for the iPhone app), Xcode 26+ and an OpenAI API key. The first time you start voice it asks for the key and stores it in the keychain (or set `OPENAI_API_KEY` when running from Xcode). Without a key, typed commands still work: built-in phrases run directly and anything else goes to Apple Intelligence or becomes a web search.
+Needs macOS 26+ (iOS 26+ for the iPhone app) and Xcode 26+.
 
-Optional user defaults: `realtimeModel` (e.g. `gpt-realtime-2.1-mini`), `realtimeVoice` (default `marin`).
-
-Brauser opens as a normal window. Say or type "full screen" (or press ⌃⌘F) to go full screen; `--args -startFullScreen YES` opens it that way.
+Brauser opens as a normal window. Press ⌃⌘F to go full screen; `--args -startFullScreen YES` opens it that way.
 
 ## On the iPhone and iPad
 
@@ -34,10 +31,10 @@ xcodebuild -project Brauser.xcodeproj -scheme BrauserMobile -destination 'generi
 ```
 
 Or pick the **BrauserMobile** scheme in Xcode and run it on a simulator or a device. It is the same
-browser under a phone's screens: the page edge to edge, a glass input bar at the bottom with the
-voice button beside it, and a small pill with the site's name while you read. Tap the input to type;
-a row above it has **Tabs**, **New Tab** and **More** (back, forward, reload, copy link, passwords,
-the OpenAI key, help). Tabs open as a sheet: tap one to go to it, swipe to close it. Saved passwords
+browser under a phone's screens: the page edge to edge, a glass address bar at the bottom,
+and a small pill with the site's name while you read. Tap the input to type;
+a row above it has **Tabs**, **New Tab** and **More** (back, forward, reload, copy link, downloads,
+passwords). Tabs open as a sheet: tap one to go to it, swipe to close it. Saved passwords
 and passkeys work as on the Mac, behind Face ID. The iOS Simulator has no Secure Enclave, so there
 the vault key is an ordinary file.
 
@@ -45,28 +42,17 @@ the vault key is an ordinary file.
 
 | Key | Does |
 |---|---|
-| Microphone button beside the input, or ⌥ Space | Start listening; the button turns into a red stop button, which stops it (it also stops by itself after 2 minutes of quiet) |
-| Click the capsule or ⌘ L | Type; also shows Copy Link, New Tab, Tabs |
+| Click the bar or ⌘ L | Type an address or a search; also shows Copy Link, New Tab, Tabs |
 | Tabs chip or ⌘ S | Show / hide the list of tabs down the left side |
 | Drag the list's right edge | Make the list of tabs wider or narrower (double-click for the usual width) |
-| Esc | Stop it talking, or stop listening |
+| Esc | Close what is open above the bar |
 | ⌥⌘ L | Downloads |
-| ⌘ / | What can I say? |
 
 While you read, the page blurs and fades into its own colour under the input, as in Safari on iPhone: a small page script reads the colour at the bottom of what's showing, so a dark footer gets a dark fade.
 Scrolling down reshapes the input into a small pill with the site's name; scrolling up, reaching the top, or opening a page brings it back. It stays small at the end of a page. Click the pill to type.
 The page keeps 84 points free at its end, so a site's footer scrolls clear of the input. That uses `WKWebView.obscuredContentInsets`, reached through `WebPage`'s stored web view by reflection (`Tab.reserveBottomSpace`); if a WebKit update renames that property, pages end under the input again and nothing else breaks.
 
 The list of tabs sits on the window's frame, like Dia's: the page slides over to make room and the input stays centred over the page. Click a tab to switch, the × that appears under the pointer to close it, **New Tab** at the top to add one; right-click for Close Other Tabs and Copy Link. Each row shows the site's icon (read from the page) or a spinner while it loads. Whether the list is open is remembered.
-
-Talk normally: “open the verge”, “search youtube for lofi and play the first one”, “scroll to the reviews”,
-“what's this page about?”, “what do you see?”, “open wikipedia in a new tab”, “pause the video”.
-
-How it behaves:
-- It acts without talking. A short status ("Done", "No results") shows in the capsule.
-- It speaks only when you ask a question or ask it to explain, describe or read something, and keeps it to a sentence or two.
-- While it talks, start speaking to cut it off.
-- Clicking anything that looks like buying, sending or deleting, and submitting a form that isn't a search, asks “yes / no” first. The app checks your answer itself; the model can't confirm on your behalf.
 
 ## Passwords and passkeys
 
@@ -84,7 +70,7 @@ Debug builds take `-skipPasswordCheck YES` (no Touch ID, for automated tests), `
 
 ## Downloads
 
-A link to a file, or a page that hands one over, downloads it. A small pill above the input shows it for a moment when it starts, finishes or fails; click the pill for the whole list. The list is also under the **Downloads** chip (Mac, once there is something in it), **More › Downloads** (iPhone), ⌥⌘ L, or "show my downloads". "Download this" saves the page or file that is open, such as a PDF.
+A link to a file, or a page that hands one over, downloads it. A small pill above the input shows it for a moment when it starts, finishes or fails; click the pill for the whole list. The list is also under the **Downloads** chip (Mac, once there is something in it), **More › Downloads** (iPhone) and ⌥⌘ L.
 
 On the Mac files go to the Downloads folder; on the iPhone to Brauser's folder in the Files app. A file is written somewhere else first and moved when it is complete, and never replaces one that is there. Nothing opens by itself, and macOS checks a downloaded app before it first runs, as with any browser. A failed download starts again from the beginning. Quitting stops the ones that are running.
 
@@ -156,13 +142,10 @@ The Mac app and the iPhone and iPad app are two targets in one project. `Shared`
 into both; each app's own folder holds only its screens.
 
 ```
-Shared/App           AppModel (prompt state, typed commands, voice), CommandRunner
-Shared/Browser       tabs (WebPage per tab), URL resolution for spoken site names
-Shared/Prompt        PromptPieces (what the input shows, the voice button, chips, the fade under it), CardView (summary / confirm / help / API key)
-Shared/Realtime      RealtimeAgent (session, tools loop, speak), RealtimeSocket, RealtimeAudio (mic + playback, echo cancelled), BrowserTools, APIKeyStore
-Shared/Voice         Speaker (system voice fallback)
-Shared/Intent        BrowserCommand, FastMatcher (rules), IntentEngine (Foundation Models)
-Shared/PageControl   PageAgent.js (runs in its own content world), PageBridge
+Shared/App           AppModel (one window: the address bar's state and its tabs)
+Shared/Browser       tabs (WebPage per tab), Address (what was typed: an address or a search)
+Shared/Prompt        PromptPieces (what the bar shows, chips, the fade under it), CardView
+Shared/PageControl   PageBridge (Brauser's page scripts and the setup of a page)
 Shared/StartPage     mesh-gradient start page
 Shared/Passwords     PasswordVault (logins, passkeys, Secure Enclave-wrapped file, CSV import), Autofill (menu, saving, passkey requests), WebAuthn, Autofill.js, Passkeys.js, AutofillMenuView, PasswordsSettings
 Shared/Downloads     Downloads (the list and WebKit's download delegate), PageNavigation (what is a download, DownloadCatcher), DownloadViews
@@ -170,7 +153,7 @@ Shared/Platform.swift  the few calls that differ between the Mac and the iPhone 
 
 Brauser/             macOS only: BrauserApp (menus), RootView (Arc-style frame), GlassPrompt (the capsule), TabsSidebar, Updates (Sparkle)
 BrauserMobile/       iOS only: MobileRootView (page and start page), MobilePrompt (the bottom bar), MobileSheets (tabs, passwords)
-BrauserTests         FastMatcher, URLResolver, fallback, tool schema, vault, site matching, WebAuthn, download tests (run in the Mac app)
+BrauserTests         addresses, vault, site matching, WebAuthn, download tests (run in the Mac app)
 ```
 
 The Xcode project is generated from `project.yml` and isn't committed.
@@ -178,7 +161,5 @@ The Xcode project is generated from `project.yml` and isn't committed.
 ## Known gaps
 
 - Pages that open new windows with `window.open` stay in the current page; links with `target=_blank` open in place.
-- Speaking costs money per minute of audio. The session closes after 2 minutes of quiet; ⌥ Space reconnects.
-- The instant typed-phrase matcher is English; everything else, in any language, goes to the model.
 - No history or bookmarks yet.
 - Passwords can't be edited or added by hand in Settings yet, only saved while signing in or imported. Sign-in forms inside frames aren't filled.

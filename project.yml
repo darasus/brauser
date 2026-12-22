@@ -34,8 +34,6 @@ targets:
         excludes:
           - "**/*.js"
       - path: Brauser
-      - path: Shared/PageControl/PageAgent.js
-        buildPhase: resources
       - path: Shared/Passwords/Autofill.js
         buildPhase: resources
       - path: Shared/Passwords/Passkeys.js
@@ -48,8 +46,6 @@ targets:
         # The same number: it is what an installed copy compares to decide whether a release is newer.
         CFBundleVersion: $(MARKETING_VERSION)
         LSApplicationCategoryType: public.app-category.productivity
-        NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio is processed on this Mac.
-        NSSpeechRecognitionUsageDescription: Brauser turns your speech into browser commands on this Mac.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
         # Updates (Sparkle). The feed is a file on the newest GitHub release.
@@ -68,7 +64,6 @@ targets:
       properties:
         com.apple.security.app-sandbox: true
         com.apple.security.network.client: true
-        com.apple.security.device.audio-input: true
         com.apple.security.files.user-selected.read-only: true
         # Downloads are saved in the Downloads folder.
         com.apple.security.files.downloads.read-write: true
@@ -97,8 +92,6 @@ targets:
         excludes:
           - "**/*.js"
       - path: BrauserMobile
-      - path: Shared/PageControl/PageAgent.js
-        buildPhase: resources
       - path: Shared/Passwords/Autofill.js
         buildPhase: resources
       - path: Shared/Passwords/Passkeys.js
@@ -120,7 +113,6 @@ targets:
           - UIInterfaceOrientationPortraitUpsideDown
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
-        NSMicrophoneUsageDescription: Brauser listens to your voice so you can browse by speaking. Audio goes to the voice service only while listening is on.
         NSFaceIDUsageDescription: Brauser asks for Face ID before it fills in or shows a saved password.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
