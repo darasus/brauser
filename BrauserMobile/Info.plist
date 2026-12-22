@@ -29,10 +29,12 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
+	<key>NSCameraUsageDescription</key>
+	<string>A website you are visiting wants to use the camera. Brauser asks you about each site first.</string>
 	<key>NSFaceIDUsageDescription</key>
 	<string>Brauser asks for Face ID before it fills in or shows a saved password.</string>
 	<key>NSMicrophoneUsageDescription</key>
-	<string>Brauser listens to your voice so you can browse by speaking. Audio goes to the voice service only while listening is on.</string>
+	<string>A website you are visiting wants to use the microphone. Brauser asks you about each site first.</string>
 	<key>UIFileSharingEnabled</key>
 	<true/>
 	<key>UILaunchScreen</key>

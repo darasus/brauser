@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The only control in Brauser: one floating glass capsule, with the voice button beside
-/// it. Click the capsule to type (and a row of actions grows out of it); click the button
-/// to speak, and again to stop. Cards for questions, help and the API key grow out of it too.
+/// The only control in Brauser: one floating glass capsule. Click it to type, and a row of
+/// actions grows out of it. Cards for downloads and passwords grow out of it too.
 struct GlassPrompt: View {
     @Bindable var model: AppModel
     @Namespace private var glass
@@ -14,9 +13,6 @@ struct GlassPrompt: View {
     private let spring = Animation.spring(response: 0.42, dampingFraction: 0.82)
     /// The widest the capsule gets.
     private static let slotWidth: CGFloat = 560
-    /// Between the capsule and the voice button: more than the glass container's merge
-    /// distance, so they stay two shapes.
-    private static let voiceGap: CGFloat = 10
     /// Width of the site's name in the small pill.
     @State private var siteWidth: CGFloat = 150
 
@@ -34,6 +30,14 @@ struct GlassPrompt: View {
                     SaveOfferCard(offer: offer)
                         .frame(maxWidth: 460)
                         .hitArea("save", in: $hitAreas)
+                        .glassEffect(.readable, in: .rect(cornerRadius: 26))
+                        .glassEffectID("card", in: glass)
+                        .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
+                } else if let question = model.browser.active.questions.first {
+                    PageQuestionCard(question: question, tab: model.browser.active)
+                        .id(question.id)
+                        .frame(maxWidth: 460)
+                        .hitArea("question", in: $hitAreas)
                         .glassEffect(.readable, in: .rect(cornerRadius: 26))
                         .glassEffectID("card", in: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
@@ -66,8 +70,8 @@ struct GlassPrompt: View {
         // The prompt is always light, frosted glass with dark text, also in dark mode.
         .environment(\.colorScheme, .light)
         .animation(spring, value: model.phase)
-        .animation(spring, value: model.live.state)
         .animation(spring, value: model.card)
+        .animation(spring, value: model.browser.active.questions.first?.id)
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
         .animation(spring, value: model.status)
@@ -89,8 +93,6 @@ struct GlassPrompt: View {
     }
 
     // MARK: Capsule
-
-    private var live: RealtimeAgent { model.live }
 
     private typealias Line = PromptLine
 
@@ -130,30 +132,20 @@ struct GlassPrompt: View {
         }
         .frame(width: compact ? min(max(siteWidth + 48, 120), 320) : capsuleWidth, height: compact ? 32 : 48)
         .clipShape(.capsule)
-        .overlay { LoadingRing(progress: model.browser.active.page.estimatedProgress, isLoading: model.browser.active.page.isLoading) }
+        .overlay { LoadingRing(progress: model.browser.active.progress, isLoading: model.browser.active.isLoading) }
         .contentShape(.capsule)
         .onTapGesture {
             if model.phase == .idle { model.beginTyping() }
             fieldFocused = true
         }
-        .glassEffect(capsuleGlass, in: .capsule)
+        .glassEffect(.readable.interactive(), in: .capsule)
         .glassEffectID("capsule", in: glass)
-        // The voice button rides the capsule's right edge, and goes away with the small pill.
-        .overlay(alignment: .trailing) {
-            VoiceButton(model: model)
-                .scaleEffect(compact ? 0.6 : 1)
-                .opacity(compact ? 0 : 1)
-                .allowsHitTesting(!compact)
-                .offset(x: VoiceButton.size + Self.voiceGap)
-        }
         // Settles a little lower while small, like Safari's collapsed bar.
         .offset(y: compact ? 14 : 0)
         // A slot that never changes size. The capsule reshapes inside it, around its own centre,
         // so nothing outside has to move: if the layout around it moved instead, that move
         // would not be animated and the capsule would jump sideways before changing size.
-        // It is wide enough to hold the voice button too, with the same room on the left so
-        // the capsule stays in the middle.
-        .frame(width: Self.slotWidth + 2 * (VoiceButton.size + Self.voiceGap), height: 48, alignment: .bottom)
+        .frame(width: Self.slotWidth, height: 48, alignment: .bottom)
         .animation(.smooth(duration: 0.25), value: line)
         .animation(.promptReshape, value: compact)
     }
@@ -172,25 +164,16 @@ struct GlassPrompt: View {
                     .focused($fieldFocused)
                     .onSubmit { model.submitTyped() }
                     .onExitCommand { model.cancel() }
-                    // Coming back from a voice or status line, the field is new again.
+                    // Coming back from a status line, the field is new again.
                     .onAppear { if model.phase == .typing { fieldFocused = true } }
             }
         default:
-            PromptLineContent(model: model, line: line)
+            PromptStatus(model: model)
         }
-    }
-
-    private var capsuleGlass: Glass {
-        if live.isUserSpeaking { return .regular.tint(.red.opacity(0.45)).interactive() }
-        if live.isVoice { return .regular.tint(.red.opacity(0.22)).interactive() }
-        return .readable.interactive()
     }
 
     private var capsuleWidth: CGFloat {
-        switch line {
-        case .idle, .status, .connecting, .listening: 440
-        case .typing, .hearing, .saying, .thinking, .working: Self.slotWidth
-        }
+        line == .typing ? Self.slotWidth : 440
     }
 }
 
@@ -219,7 +202,7 @@ private struct PromptActions: View {
         let tab = model.browser.active
         HStack(spacing: 10) {
             if !tab.isBlank {
-                if tab.page.url != nil {
+                if tab.address != nil {
                     Button { model.copyLink() } label: { ChipLabel(title: "Copy Link", icon: "link") }
                         .chip(id: "copy", in: glass)
                 }
@@ -299,7 +282,7 @@ private struct OutsideClick: NSViewRepresentable {
 }
 
 private enum PromptSpace {
-    static let name = "prompt"
+    nonisolated static let name = "prompt"
 }
 
 private extension View {

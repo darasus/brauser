@@ -63,7 +63,7 @@ private struct TabIcon: View {
     var body: some View {
         if tab.isBlank {
             Image(systemName: "sparkles")
-        } else if tab.page.isLoading {
+        } else if tab.isLoading {
             ProgressView().controlSize(.small)
         } else {
             AsyncImage(url: tab.iconURL) { phase in
