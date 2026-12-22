@@ -11,7 +11,7 @@ struct TabsSidebar: View {
     /// How narrow and how wide the list can be dragged.
     static let widths = TabsList.widths
     /// The page keeps at least this much of the window, enough for the input.
-    static let pageMinimum: CGFloat = 620
+    static let pageMinimum: CGFloat = 660
     /// The width to lay out with.
     let width: CGFloat
 
@@ -201,14 +201,7 @@ private struct TabIcon: View {
         } else if tab.isLoading {
             ProgressView().controlSize(.mini)
         } else {
-            AsyncImage(url: tab.iconURL) { phase in
-                if let image = phase.image {
-                    image.resizable().interpolation(.high).scaledToFit()
-                } else {
-                    Image(systemName: "globe").font(.system(size: 13, weight: .medium))
-                }
-            }
-            .clipShape(.rect(cornerRadius: 4, style: .continuous))
+            SiteIcon(url: tab.iconURL)
         }
     }
 }

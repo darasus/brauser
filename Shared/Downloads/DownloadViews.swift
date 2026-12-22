@@ -9,7 +9,7 @@ struct DownloadPill: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Button { model.showDownloads() } label: {
+            Button { model.perform(.downloads) } label: {
                 HStack(spacing: 9) {
                     DownloadIcon(item: item)
                     Text(item.name)

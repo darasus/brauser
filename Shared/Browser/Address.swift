@@ -138,9 +138,22 @@ enum SearchEngine: String, CaseIterable, Identifiable {
         }
     }
 
-    func url(for query: String) -> URL {
-        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
-        return URL(string: address + (query.addingPercentEncoding(withAllowedCharacters: .queryValue) ?? ""))!
+    func url(for query: String) -> URL { URL(string: address + Self.encoded(query))! }
+
+    /// Where the engine answers with suggestions for what is typed so far.
+    func suggestionsURL(for query: String) -> URL? {
+        let base = switch self {
+        case .google: "https://suggestqueries.google.com/complete/search?client=firefox&ie=utf-8&oe=utf-8&q="
+        case .duckDuckGo: "https://duckduckgo.com/ac/?type=list&q="
+        case .bing: "https://api.bing.com/osjson.aspx?query="
+        case .brave: "https://search.brave.com/api/suggest?q="
+        case .ecosia: "https://ac.ecosia.org/autocomplete?type=list&q="
+        }
+        return URL(string: base + Self.encoded(query))
+    }
+
+    private static func encoded(_ query: String) -> String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines).addingPercentEncoding(withAllowedCharacters: .queryValue) ?? ""
     }
 }
 

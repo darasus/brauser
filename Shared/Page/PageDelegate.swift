@@ -65,6 +65,7 @@ extension PageDelegate: WKNavigationDelegate {
 
     func webView(_ webView: WKWebView, didCommit navigation: WKNavigation!) {
         tab?.dismissQuestions()
+        tab?.recordVisit()
         tab?.iconURL = nil
     }
 

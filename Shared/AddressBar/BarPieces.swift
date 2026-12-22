@@ -1,35 +1,47 @@
 import SwiftUI
 
-/// What the bar shows, most important first. The Mac's capsule and the iPhone's bar both ask this.
-enum PromptLine: Equatable {
+/// What the bar shows, most important first. The Mac's bar and the iPhone's both ask this.
+enum BarLine: Equatable {
     case typing, status, idle
 
-    static func current(_ model: AppModel) -> PromptLine {
-        if model.phase == .typing { return .typing }
+    static func current(_ model: AppModel) -> BarLine {
+        if model.bar.isOpen { return .typing }
         return model.status != nil ? .status : .idle
     }
 }
 
-/// A short message in the bar, such as "Link copied".
-struct PromptStatus: View {
+/// The bar at rest: where you are, and whether anyone can listen in. Or a short message.
+struct SiteLabel: View {
     let model: AppModel
 
     var body: some View {
-        Text(model.status ?? "")
-            .font(.system(size: 15, weight: .medium))
-            .lineLimit(1)
-            .contentTransition(.interpolate)
+        let tab = model.browser.active
+        Group {
+            if let status = model.status {
+                Text(status)
+            } else if tab.isBlank {
+                Text("Search or enter an address").foregroundStyle(.secondary)
+            } else {
+                HStack(spacing: 6) {
+                    if isExposed(tab) {
+                        Text("Not Secure").foregroundStyle(.orange)
+                    } else if tab.isSecure, tab.problem == nil {
+                        Image(systemName: "lock.fill").font(.system(size: 10, weight: .semibold)).foregroundStyle(.secondary)
+                            .accessibilityLabel("Secure")
+                    }
+                    Text(tab.host.isEmpty ? tab.displayTitle : tab.host)
+                }
+            }
+        }
+        .font(.system(size: 15, weight: .medium))
+        .lineLimit(1)
+        .truncationMode(.middle)
+        .contentTransition(.interpolate)
     }
-}
 
-/// What the empty input says.
-struct PromptPlaceholder: View {
-    var body: some View {
-        Text("Search or enter an address")
-            .font(.system(size: 15, weight: .medium))
-            .foregroundStyle(.secondary)
-            .lineLimit(1)
-            .allowsHitTesting(false)
+    /// Sent in the open. A page on this computer goes nowhere, so that is fine.
+    private func isExposed(_ tab: Tab) -> Bool {
+        tab.problem == nil && tab.address?.scheme == "http" && !Address.isLocal(tab.address)
     }
 }
 

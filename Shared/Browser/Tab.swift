@@ -25,7 +25,9 @@ final class Tab: Identifiable {
     private(set) var themeColor: Color?
 
     /// The site's icon, for the list of tabs.
-    var iconURL: URL?
+    var iconURL: URL? {
+        didSet { if let iconURL, let recorded { History.shared.describe(recorded, icon: iconURL) } }
+    }
     /// The page's colour at the bottom of what's showing (the fade under the bar takes it).
     var bottomColor: PageColor?
     /// Scrolled down to read: the bar shrinks out of the way.
@@ -43,6 +45,10 @@ final class Tab: Identifiable {
     @ObservationIgnored weak var opener: Tab?
     @ObservationIgnored let downloads: Downloads
     @ObservationIgnored private let delegate = PageDelegate()
+    /// The address last written to the history; the same one twice in a row is a reload.
+    @ObservationIgnored private var recorded: URL?
+    /// The next page was asked for by name, in the bar.
+    @ObservationIgnored private var wasTyped = false
     @ObservationIgnored private var watching: [NSKeyValueObservation] = []
 
     init(browser: BrowserModel? = nil, downloads: Downloads = .shared) {
@@ -79,8 +85,15 @@ final class Tab: Identifiable {
                 MainActor.assumeIsolated { if let self { update(self, view) } }
             })
         }
-        follow(\.url) { tab, view in if tab.url != view.url { tab.url = view.url } }
-        follow(\.title) { tab, view in tab.title = view.title ?? "" }
+        follow(\.url) { tab, view in
+            if tab.url != view.url { tab.url = view.url }
+            // A page that changes its address without loading (most web apps) is a visit too.
+            if !view.isLoading { tab.recordVisit() }
+        }
+        follow(\.title) { tab, view in
+            tab.title = view.title ?? ""
+            if let url = tab.recorded, url == view.url { History.shared.describe(url, title: tab.title) }
+        }
         follow(\.isLoading) { tab, view in tab.isLoading = view.isLoading }
         follow(\.estimatedProgress) { tab, view in tab.progress = view.estimatedProgress }
         follow(\.canGoBack) { tab, view in tab.canGoBack = view.canGoBack }
@@ -113,7 +126,8 @@ final class Tab: Identifiable {
 
     // MARK: Going places
 
-    func load(_ url: URL) {
+    func load(_ url: URL, typed: Bool = false) {
+        wasTyped = typed
         load(URLRequest(url: url))
     }
 
@@ -147,6 +161,14 @@ final class Tab: Identifiable {
     }
 
     func stop() { webView?.stopLoading() }
+
+    /// Writes the page on screen to the history.
+    func recordVisit() {
+        guard let url = webView?.url, url != recorded else { return }
+        recorded = url
+        History.shared.visit(url, typed: wasTyped)
+        wasTyped = false
+    }
 
     // MARK: Scripts
 

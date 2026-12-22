@@ -17,8 +17,6 @@ final class BrowserModel {
 
     func say(_ message: String) { onStatus(message) }
 
-    func load(_ url: URL) { active.load(url) }
-
     // MARK: Opening
 
     /// An empty tab after the active one.
@@ -30,7 +28,12 @@ final class BrowserModel {
     }
 
     @discardableResult
-    func open(_ url: URL, inFront: Bool = true) -> Tab { open(URLRequest(url: url), inFront: inFront) }
+    func open(_ url: URL, inFront: Bool = true, typed: Bool = false) -> Tab {
+        let tab = Tab(browser: self)
+        insert(tab, inFront: inFront)
+        tab.load(url, typed: typed)
+        return tab
+    }
 
     /// Opens a link in a tab of its own. Links opened one after another from the same page
     /// line up in the order they were clicked.

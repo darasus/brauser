@@ -21,8 +21,18 @@ struct BrauserApp: App {
                 Button("Close Tab") { model.browser.closeActiveTab() }
                     .keyboardShortcut("w")
             }
+            CommandGroup(after: .pasteboard) {
+                Button("Copy Link") { model.perform(.copyLink) }
+                    .keyboardShortcut("c", modifiers: [.command, .shift])
+                    .disabled(!model.canPerform(.copyLink))
+            }
+            CommandMenu("Bookmarks") {
+                Button(model.isBookmarked ? "Remove Bookmark" : "Bookmark This Page") { model.perform(.addBookmark) }
+                    .keyboardShortcut("d")
+                    .disabled(!model.canPerform(.addBookmark))
+            }
             CommandMenu("Go") {
-                Button("Open Address…") { model.beginTyping() }
+                Button("Open Address…") { model.bar.open() }
                     .keyboardShortcut("l")
                 Divider()
                 Button("Back") { model.browser.active.goBack() }
@@ -34,7 +44,7 @@ struct BrauserApp: App {
                 Divider()
                 Button(model.showsTabs ? "Hide Tabs" : "Show Tabs") { model.toggleTabs() }
                     .keyboardShortcut("s")
-                Button("Downloads") { model.showDownloads() }
+                Button("Downloads") { model.perform(.downloads) }
                     .keyboardShortcut("l", modifiers: [.command, .option])
                 Button("Next Tab") { model.browser.nextTab() }
                     .keyboardShortcut("}", modifiers: [.command, .shift])

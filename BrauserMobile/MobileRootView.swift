@@ -49,15 +49,15 @@ struct MobileRootView: View {
             }
 
             // A tap on the page while typing puts the keyboard away.
-            if model.phase == .typing {
+            if model.bar.isOpen {
                 Color.black.opacity(0.001)
                     .ignoresSafeArea()
-                    .onTapGesture { model.endTyping() }
+                    .onTapGesture { model.bar.close() }
             }
 
             // While the keyboard is up for a field on the page, the bar would sit on top of
             // what is being typed into, so it steps aside.
-            MobilePrompt(model: model, sheet: $sheet)
+            MobileBar(model: model, sheet: $sheet)
                 .opacity(typingInPage ? 0 : 1)
                 .allowsHitTesting(!typingInPage)
                 .animation(.easeOut(duration: 0.2), value: typingInPage)
@@ -94,7 +94,7 @@ struct MobileRootView: View {
 private extension MobileRootView {
     /// The keyboard is showing and it isn't for Brauser's own input or one of its cards.
     var typingInPage: Bool {
-        keyboardUp && model.phase != .typing && model.card == nil
+        keyboardUp && !model.bar.isOpen && model.card == nil
     }
 }
 

@@ -66,14 +66,7 @@ private struct TabIcon: View {
         } else if tab.isLoading {
             ProgressView().controlSize(.small)
         } else {
-            AsyncImage(url: tab.iconURL) { phase in
-                if let image = phase.image {
-                    image.resizable().interpolation(.high).scaledToFit()
-                } else {
-                    Image(systemName: "globe")
-                }
-            }
-            .clipShape(.rect(cornerRadius: 5, style: .continuous))
+            SiteIcon(url: tab.iconURL)
         }
     }
 }

@@ -67,7 +67,7 @@ struct RootView: View {
             .zIndex(2)
 
             // Centred over the page, not the window.
-            GlassPrompt(model: model)
+            AddressBar(model: model)
                 .padding(.bottom, 28 + Self.inset)
                 .padding(.leading, side)
                 .zIndex(3)
@@ -104,7 +104,7 @@ struct RootView: View {
 extension RootView {
     static func selfTest(_ url: URL, model: AppModel) async {
         try? await Task.sleep(for: .seconds(2))
-        model.browser.load(url)
+        model.browser.active.load(url)
         try? await Task.sleep(for: .seconds(5))
         let tab = model.browser.active
         let fields = try? await tab.run(

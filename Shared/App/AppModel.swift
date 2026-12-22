@@ -7,17 +7,12 @@ enum Card: Equatable {
     case downloads
 }
 
-/// One window: its tabs, and what the address bar is doing.
+/// One window: its tabs, its address bar, and what is open above it.
 @Observable
 final class AppModel {
-    enum Phase: Equatable {
-        case idle, typing
-    }
-
     let browser = BrowserModel()
+    let bar = BarModel()
 
-    var phase: Phase = .idle
-    var typedText = ""
     /// Short feedback shown in the bar for a moment.
     private(set) var status: String?
     var card: Card?
@@ -31,51 +26,116 @@ final class AppModel {
 
     @ObservationIgnored private var statusTask: Task<Void, Never>?
 
+    var isPrivate: Bool { false }
+
     init() {
         LeftoverAPIKey.delete()
+        bar.app = self
         Autofill.shared.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
         browser.onStatus = { [weak self] text in self?.show(text, for: .seconds(3)) }
     }
 
-    // MARK: The address bar
+    // MARK: Going places
 
-    func beginTyping() {
-        phase = .typing
+    /// Opens an address someone typed or picked.
+    func go(to url: URL, _ destination: BarModel.Destination = .thisTab) {
+        if destination == .newTab, !browser.active.isBlank {
+            browser.open(url, typed: true)
+        } else {
+            browser.active.load(url, typed: true)
+        }
     }
 
-    func endTyping() {
-        typedText = ""
-        if phase == .typing { phase = .idle }
+    func show(tab id: UUID) {
+        guard let tab = browser.tabs.first(where: { $0.id == id }) else { return }
+        // Coming from an empty tab, that one has done its work.
+        let left = browser.active
+        browser.select(tab)
+        if left.isBlank, left.id != id { browser.close(left) }
     }
 
-    func submitTyped() {
-        let text = typedText
-        endTyping()
-        go(text)
+    /// ⌘T: the bar opens, and the tab comes once there is somewhere to go.
+    func newTab() {
+        card = nil
+        bar.open(.newTab)
     }
 
-    /// Opens an address, or searches for anything that isn't one.
-    func go(_ text: String) {
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
-        browser.load(Address.url(typed: text) ?? SearchEngine.current.url(for: text))
+    func suggestionSources(searches: [String]) -> Suggestions.Sources {
+        let active = browser.active
+        return Suggestions.Sources(
+            tabs: browser.tabs.compactMap { tab in
+                guard tab.id != active.id, !tab.isBlank, let url = tab.address else { return nil }
+                return .init(id: tab.id, title: tab.displayTitle, url: url, icon: tab.iconURL)
+            },
+            bookmarks: Bookmarks.shared.items,
+            history: Array(History.shared.pages.values),
+            searches: searches,
+            actions: BrowserAction.allCases.filter(canPerform)
+        )
     }
 
-    /// Escape: close whatever is open above the bar.
+    // MARK: Actions
+
+    func canPerform(_ action: BrowserAction) -> Bool {
+        switch action {
+        case .closeTab, .newTab, .toggleTabs, .downloads: true
+        case .reopenTab: false
+        case .reload, .copyLink: !browser.active.isBlank
+        case .addBookmark: browser.active.address.map(History.isWorthKeeping) ?? false
+        }
+    }
+
+    func perform(_ action: BrowserAction) {
+        bar.close()
+        guard canPerform(action) else { return }
+        switch action {
+        case .newTab: newTab()
+        case .closeTab: browser.closeActiveTab()
+        case .reopenTab: break
+        case .toggleTabs: toggleTabs()
+        case .reload: browser.active.reload()
+        case .copyLink: copyLink()
+        case .addBookmark: toggleBookmark()
+        case .downloads: card = .downloads
+        }
+    }
+
+    var isBookmarked: Bool { Bookmarks.shared.bookmark(for: browser.active.address) != nil }
+
+    func toggleBookmark() {
+        guard let url = browser.active.address else { return }
+        if let known = Bookmarks.shared.bookmark(for: url) {
+            Bookmarks.shared.remove(known)
+            show("Bookmark removed")
+        } else {
+            Bookmarks.shared.add(url, title: browser.active.title)
+            show("Bookmarked")
+        }
+    }
+
+    private func copyLink() {
+        guard let url = browser.active.address else { return }
+        Clipboard.copy(url.absoluteString)
+        show("Link copied")
+    }
+
+    /// Escape: close whatever is open above the bar, one thing at a time.
     func cancel() {
         Autofill.shared.cancel()
-        if let question = browser.active.questions.first { browser.active.answer(question, .no) }
-        card = nil
-        endTyping()
+        if let question = browser.active.questions.first {
+            browser.active.answer(question, .no)
+        } else if bar.isOpen {
+            bar.close()
+        } else if card != nil {
+            card = nil
+        } else if browser.active.isLoading {
+            browser.active.stop()
+        }
     }
 
-    // MARK: Tabs
+    func dismissCard() { card = nil }
 
-    /// A fresh tab, with the cursor in the bar ready for where to go.
-    func newTab() {
-        browser.newTab()
-        typedText = ""
-        beginTyping()
-    }
+    // MARK: The list of tabs
 
     /// Sets the list's width while its edge is dragged; `save` once the drag ends.
     func resizeTabs(to width: CGFloat, save: Bool = false) {
@@ -84,26 +144,11 @@ final class AppModel {
     }
 
     func toggleTabs() {
-        endTyping()
         withAnimation(.snappy(duration: 0.26)) { showsTabs.toggle() }
         UserDefaults.standard.set(showsTabs, forKey: "showsTabs")
     }
 
-    // MARK: Page actions
-
-    func copyLink() {
-        guard let url = browser.active.address else { return }
-        Clipboard.copy(url.absoluteString)
-        endTyping()
-        show("Link copied")
-    }
-
-    func showDownloads() {
-        endTyping()
-        card = .downloads
-    }
-
-    func dismissCard() { card = nil }
+    // MARK: Messages
 
     func show(_ message: String, for duration: Duration = .seconds(2.5)) {
         status = message

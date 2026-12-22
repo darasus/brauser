@@ -50,6 +50,8 @@ targets:
         NSMicrophoneUsageDescription: A website you are visiting wants to use the microphone. Brauser asks you about each site first.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+          # Icons of pages on this computer.
+          NSAllowsLocalNetworking: true
         # Updates (Sparkle). The feed is a file on the newest GitHub release.
         SUFeedURL: https://github.com/darasus/brauser/releases/latest/download/appcast.xml
         SUPublicEDKey: $(SPARKLE_PUBLIC_KEY)
@@ -123,6 +125,8 @@ targets:
         NSFaceIDUsageDescription: Brauser asks for Face ID before it fills in or shows a saved password.
         NSAppTransportSecurity:
           NSAllowsArbitraryLoadsInWebContent: true
+          # Icons of pages on this computer.
+          NSAllowsLocalNetworking: true
         # Only standard encryption from the system, so no export paperwork per build.
         ITSAppUsesNonExemptEncryption: false
         # Downloads are kept in Brauser's own folder, which these two show in the Files app.

@@ -54,7 +54,7 @@ struct PageTests {
 
     @Test func saysWhenNothingAnswers() async throws {
         let browser = BrowserModel()
-        browser.load(try #require(URL(string: "http://localhost:59431/")))
+        browser.active.load(try #require(URL(string: "http://localhost:59431/")))
         let tab = browser.active
         try await DownloadTests.wait { tab.problem != nil }
         #expect(tab.problem?.kind == .refused)
