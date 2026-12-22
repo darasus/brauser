@@ -108,9 +108,10 @@ struct MobileBar: View {
                 .focused($fieldFocused)
                 .onSubmit { model.bar.submit() }
                 .onAppear { fieldFocused = true }
-                // The old address is all selected, so typing replaces it.
+                // The old address is all selected, so typing replaces it. This arrives before
+                // `fieldFocused` is set, so that can't be asked here.
                 .onReceive(NotificationCenter.default.publisher(for: UITextField.textDidBeginEditingNotification)) { note in
-                    guard fieldFocused, model.bar.isUntouched, let field = note.object as? UITextField else { return }
+                    guard model.bar.isUntouched, let field = note.object as? UITextField else { return }
                     DispatchQueue.main.async { field.selectAll(nil) }
                 }
         } else {
@@ -150,7 +151,7 @@ private struct MobileActions: View {
             Button { show(.tabs) } label: { ChipLabel(title: count > 1 ? "\(count) Tabs" : "Tabs", icon: "square.on.square") }
                 .chip(id: "tabs", in: glass)
 
-            if !tab.isBlank {
+            if !tab.isBlank, model.bar.destination == .thisTab {
                 Button { model.newTab() } label: { ChipLabel(title: "New Tab", icon: "plus") }
                     .chip(id: "newtab", in: glass)
             }
@@ -158,7 +159,9 @@ private struct MobileActions: View {
             Menu {
                 if !tab.isBlank {
                     Button("Back", systemImage: "chevron.backward") { act { model.browser.active.goBack() } }
+                        .disabled(!tab.canGoBack && tab.problem?.replacedPage != true)
                     Button("Forward", systemImage: "chevron.forward") { act { model.browser.active.goForward() } }
+                        .disabled(!tab.canGoForward)
                     Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.active.reload() } }
                     Button("Copy Link", systemImage: "link") { model.perform(.copyLink) }
                     Button("Find on Page", systemImage: "text.magnifyingglass") { model.perform(.find) }

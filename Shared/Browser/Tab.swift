@@ -40,6 +40,10 @@ final class Tab: Identifiable {
     }
     /// The page's colour at the bottom of what's showing (the fade under the bar takes it).
     var bottomColor: PageColor?
+    #if os(iOS)
+    /// What goes behind the clock: the colour the site names, or else the page's own.
+    private(set) var topColor: PageColor?
+    #endif
     /// Where the link under the pointer goes.
     var link: String?
     /// Scrolled down to read: the bar shrinks out of the way.
@@ -189,6 +193,15 @@ final class Tab: Identifiable {
         follow(\.canGoForward) { tab, view in tab.canGoForward = view.canGoForward }
         follow(\.hasOnlySecureContent) { tab, _ in tab.judgeSecurity() }
         follow(\.themeColor) { tab, view in tab.themeColor = view.themeColor.map { Color($0) } }
+        #if os(iOS)
+        let top: @MainActor (Tab, PageWebView) -> Void = { tab, view in
+            tab.topColor = PageColor(view.themeColor ?? view.underPageBackgroundColor)
+        }
+        follow(\.themeColor, top)
+        follow(\.underPageBackgroundColor, top)
+        // A page with the usual white doesn't count as a change.
+        follow(\.isLoading, top)
+        #endif
     }
 
     // MARK: The address

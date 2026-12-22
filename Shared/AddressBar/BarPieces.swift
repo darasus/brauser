@@ -109,6 +109,8 @@ struct BottomFade: View {
     var compact: Bool
     /// The page's own colour down there, so the fade belongs to the page.
     var color: PageColor?
+    /// How far the screen goes on under the bar, on an iPhone.
+    var below: CGFloat = 0
 
     var body: some View {
         let tint = color.map { Color(red: $0.red, green: $0.green, blue: $0.blue) } ?? .white
@@ -123,7 +125,7 @@ struct BottomFade: View {
                            startPoint: .top, endPoint: .bottom)
         }
         .environment(\.colorScheme, color?.isDark == true ? .dark : .light)
-        .frame(height: compact ? 92 : 136)
+        .frame(height: (compact ? 92 : 136) + below)
         .allowsHitTesting(false)
         .animation(.promptReshape, value: compact)
         .animation(.easeInOut(duration: 0.35), value: color)

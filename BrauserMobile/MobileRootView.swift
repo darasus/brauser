@@ -12,6 +12,7 @@ struct MobileRootView: View {
     @Bindable var model: AppModel
     @State private var sheet: MobileSheet?
     @State private var keyboardUp = false
+    @Environment(\.colorScheme) private var scheme
 
     /// Room kept free under the end of a page, so a site's footer clears the input bar.
     static let bottomSpace: CGFloat = 76
@@ -43,7 +44,8 @@ struct MobileRootView: View {
             // The page blurs and fades into its own colour under the input, down to the very
             // bottom of the screen.
             if !tab.isBlank {
-                BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor)
+                BottomFade(compact: tab.isScrolledDown, color: tab.bottomColor, below: 34)
+                    .frame(maxHeight: .infinity, alignment: .bottom)
                     .ignoresSafeArea(.container, edges: .bottom)
                     .opacity(typingInPage ? 0 : 1)
             }
@@ -64,12 +66,16 @@ struct MobileRootView: View {
         }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardUp = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardUp = false }
-        // The page scrolls under the status bar, so the clock needs something behind it.
+        // The page scrolls under the status bar, so the clock needs something behind it: the
+        // page's own colour, or frosted glass where the clock couldn't be read on that.
         .overlay(alignment: .top) {
             if !tab.isBlank {
-                Color.clear
-                    .frame(height: 0)
-                    .background(.regularMaterial, ignoresSafeAreaEdges: .top)
+                let strip = Color.clear.frame(height: 0)
+                if tab.problem == nil, let color = tab.topColor, color.isDark == (scheme == .dark) {
+                    strip.background(Color(red: color.red, green: color.green, blue: color.blue), ignoresSafeAreaEdges: .top)
+                } else {
+                    strip.background(.regularMaterial, ignoresSafeAreaEdges: .top)
+                }
             }
         }
         // Behind the status bar: the site's own colour when it names one.

@@ -168,6 +168,17 @@ struct PageColor: Equatable, Sendable {
     var isDark: Bool { 0.299 * red + 0.587 * green + 0.114 * blue < 0.43 }
 }
 
+#if os(iOS)
+extension PageColor {
+    /// Nil for a see-through colour: there is no telling what is behind it.
+    init?(_ color: UIColor?) {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        guard let color, color.getRed(&red, green: &green, blue: &blue, alpha: &alpha), alpha > 0.95 else { return nil }
+        self.init(red: red, green: green, blue: blue)
+    }
+}
+#endif
+
 /// Messages about the page itself: which way it's scrolling and its colour at the bottom.
 final class PageEvents: NSObject, WKScriptMessageHandler {
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
