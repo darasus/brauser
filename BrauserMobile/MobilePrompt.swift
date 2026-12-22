@@ -1,8 +1,7 @@
 import SwiftUI
 
-/// The bar at the bottom: the glass input with the voice button beside it. Tap the input to
-/// type, and a row of actions appears above it. Cards for questions, help, saving a password
-/// and the API key grow out of it, as on the Mac.
+/// The bar at the bottom: the glass input. Tap it to type, and a row of actions
+/// appears above it. Cards for downloads and saving a password grow out of it, as on the Mac.
 struct MobilePrompt: View {
     @Bindable var model: AppModel
     @Binding var sheet: MobileSheet?
@@ -37,14 +36,7 @@ struct MobilePrompt: View {
                         .glassEffectID("download", in: glass)
                         .transition(.blurReplace.combined(with: .scale(0.9, anchor: .bottom)))
                 }
-                HStack(spacing: 10) {
-                    capsule(compact: compact)
-                    if !compact {
-                        VoiceButton(model: model)
-                            .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
-                            .transition(.scale(0.6).combined(with: .opacity))
-                    }
-                }
+                capsule(compact: compact)
             }
         }
         // On an iPad the bar stays the width of a phone's, in the middle.
@@ -54,7 +46,6 @@ struct MobilePrompt: View {
         // The bar is always light, frosted glass with dark text, also in dark mode.
         .environment(\.colorScheme, .light)
         .animation(spring, value: model.phase)
-        .animation(spring, value: model.live.state)
         .animation(spring, value: model.card)
         .animation(spring, value: Autofill.shared.offer)
         .animation(spring, value: Autofill.shared.choice)
@@ -91,7 +82,7 @@ struct MobilePrompt: View {
             }
         }
         .padding(.horizontal, compact ? 16 : 18)
-        .frame(height: compact ? 32 : VoiceButton.size)
+        .frame(height: compact ? 32 : 48)
         .frame(maxWidth: compact ? 260 : .infinity)
         .fixedSize(horizontal: compact, vertical: false)
         .contentShape(.capsule)
@@ -99,7 +90,7 @@ struct MobilePrompt: View {
             if model.phase == .idle { model.beginTyping() }
             fieldFocused = true
         }
-        .glassEffect(capsuleGlass, in: .capsule)
+        .glassEffect(.readable.interactive(), in: .capsule)
         .glassEffectID("capsule", in: glass)
         // Over a white page, white glass needs a little shadow to be seen at all.
         .shadow(color: .black.opacity(0.14), radius: 10, y: 3)
@@ -125,14 +116,8 @@ struct MobilePrompt: View {
                     .onAppear { if model.phase == .typing { fieldFocused = true } }
             }
         default:
-            PromptLineContent(model: model, line: line)
+            PromptStatus(model: model)
         }
-    }
-
-    private var capsuleGlass: Glass {
-        if model.live.isUserSpeaking { return .regular.tint(.red.opacity(0.45)).interactive() }
-        if model.live.isVoice { return .regular.tint(.red.opacity(0.22)).interactive() }
-        return .readable.interactive()
     }
 }
 
@@ -168,19 +153,14 @@ private struct MobileActions: View {
 
             Menu {
                 if !tab.isBlank {
-                    Button("Back", systemImage: "chevron.backward") { act(.back) }
-                    Button("Forward", systemImage: "chevron.forward") { act(.forward) }
-                    Button("Reload", systemImage: "arrow.clockwise") { act(.reload) }
+                    Button("Back", systemImage: "chevron.backward") { act { _ = model.browser.back() } }
+                    Button("Forward", systemImage: "chevron.forward") { act { _ = model.browser.forward() } }
+                    Button("Reload", systemImage: "arrow.clockwise") { act { model.browser.reload() } }
                     Button("Copy Link", systemImage: "link") { model.copyLink() }
                     Divider()
                 }
                 Button("Downloads", systemImage: "arrow.down.circle") { model.showDownloads() }
                 Button("Passwords", systemImage: "key") { show(.passwords) }
-                Button("OpenAI API Key", systemImage: "waveform") {
-                    model.endTyping()
-                    model.card = .apiKey
-                }
-                Button("What Can I Say?", systemImage: "sparkles") { act(.help) }
             } label: { ChipLabel(title: "More", icon: "ellipsis") }
                 .chip(id: "more", in: glass)
         }
@@ -193,8 +173,8 @@ private struct MobileActions: View {
         sheet = which
     }
 
-    private func act(_ command: BrowserCommand) {
+    private func act(_ action: () -> Void) {
         model.endTyping()
-        Task { await model.perform(command) }
+        action()
     }
 }

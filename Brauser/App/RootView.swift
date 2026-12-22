@@ -85,8 +85,6 @@ struct RootView: View {
         .background(WindowConfigurator())
         .onExitCommand { model.cancel() }
         .onAppear { [model] in
-            // `-autoListen YES` starts listening at launch (handy for testing).
-            if UserDefaults.standard.bool(forKey: "autoListen") { model.startLive(microphone: true) }
             #if DEBUG
             // `-selfTestURL https://…` loads a page and logs what the password manager sees on it.
             if let url = UserDefaults.standard.string(forKey: "selfTestURL").flatMap(URL.init(string:)) {

@@ -21,22 +21,15 @@ struct BrauserApp: App {
                 Button("Close Tab") { model.browser.closeActiveTab() }
                     .keyboardShortcut("w")
             }
-            CommandMenu("Voice") {
-                Button(model.live.isVoice ? "Stop Listening" : "Listen") { model.toggleVoice() }
-                    .keyboardShortcut(.space, modifiers: .option)
-                Button("Type a Command") { model.beginTyping() }
-                    .keyboardShortcut("l")
-                Button("What Can I Say?") { Task { await model.perform(.help) } }
-                    .keyboardShortcut("/")
-                Divider()
-                Button("OpenAI API Key…") { model.card = .apiKey }
-            }
             CommandMenu("Go") {
-                Button("Back") { Task { await model.perform(.back) } }
+                Button("Open Address…") { model.beginTyping() }
+                    .keyboardShortcut("l")
+                Divider()
+                Button("Back") { _ = model.browser.back() }
                     .keyboardShortcut("[")
-                Button("Forward") { Task { await model.perform(.forward) } }
+                Button("Forward") { _ = model.browser.forward() }
                     .keyboardShortcut("]")
-                Button("Reload") { Task { await model.perform(.reload) } }
+                Button("Reload") { model.browser.reload() }
                     .keyboardShortcut("r")
                 Divider()
                 Button(model.showsTabs ? "Hide Tabs" : "Show Tabs") { model.toggleTabs() }

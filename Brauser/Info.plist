@@ -27,10 +27,6 @@
 		<key>NSAllowsArbitraryLoadsInWebContent</key>
 		<true/>
 	</dict>
-	<key>NSMicrophoneUsageDescription</key>
-	<string>Brauser listens to your voice so you can browse by speaking. Audio is processed on this Mac.</string>
-	<key>NSSpeechRecognitionUsageDescription</key>
-	<string>Brauser turns your speech into browser commands on this Mac.</string>
 	<key>SUAutomaticallyUpdate</key>
 	<true/>
 	<key>SUEnableAutomaticChecks</key>

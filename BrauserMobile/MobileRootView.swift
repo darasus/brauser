@@ -99,42 +99,18 @@ private extension MobileRootView {
     }
 }
 
-/// What a blank tab shows: the same slow colour as on the Mac, and a few things to try.
+/// What a blank tab shows: the same slow colour as on the Mac.
 struct MobileStartPage: View {
     let model: AppModel
-
-    private let suggestions = [
-        ("Open Wikipedia", "book.closed"),
-        ("Search for the weather today", "cloud.sun"),
-        ("Search YouTube for lofi beats", "play.rectangle"),
-        ("What can I say?", "sparkles"),
-    ]
 
     var body: some View {
         ZStack {
             AnimatedBackdrop()
-            VStack(spacing: 24) {
-                Text("Where to?")
-                    .font(.system(size: 44, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
-                GlassEffectContainer(spacing: 10) {
-                    VStack(spacing: 10) {
-                        ForEach(suggestions, id: \.0) { title, icon in
-                            Button {
-                                Task { await model.handle(title) }
-                            } label: {
-                                Label(title, systemImage: icon)
-                                    .font(.system(size: 15, weight: .medium))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 5)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
-                }
-            }
-            .offset(y: -50)
+            Text("Where to?")
+                .font(.system(size: 44, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.92))
+                .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
+                .offset(y: -50)
         }
     }
 }

@@ -1,41 +1,17 @@
 import SwiftUI
 
-/// What a blank tab shows: slowly moving color under glass, and a few things to try.
+/// What a blank tab shows: slowly moving color.
 struct StartPage: View {
     let model: AppModel
-
-    private let suggestions = [
-        ("Open Wikipedia", "book.closed"),
-        ("Search for the weather today", "cloud.sun"),
-        ("Search YouTube for lofi beats", "play.rectangle"),
-        ("What can I say?", "sparkles"),
-    ]
 
     var body: some View {
         ZStack {
             AnimatedBackdrop()
-            VStack(spacing: 28) {
-                Text("Where to?")
-                    .font(.system(size: 64, weight: .semibold, design: .rounded))
-                    .foregroundStyle(.white.opacity(0.92))
-                    .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
-                GlassEffectContainer(spacing: 10) {
-                    HStack(spacing: 10) {
-                        ForEach(suggestions, id: \.0) { title, icon in
-                            Button {
-                                Task { await model.handle(title) }
-                            } label: {
-                                Label(title, systemImage: icon)
-                                    .font(.system(size: 13, weight: .medium))
-                                    .padding(.horizontal, 6)
-                                    .padding(.vertical, 4)
-                            }
-                            .buttonStyle(.glass)
-                        }
-                    }
-                }
-            }
-            .offset(y: -40)
+            Text("Where to?")
+                .font(.system(size: 64, weight: .semibold, design: .rounded))
+                .foregroundStyle(.white.opacity(0.92))
+                .shadow(color: .black.opacity(0.15), radius: 20, y: 6)
+                .offset(y: -40)
         }
     }
 }

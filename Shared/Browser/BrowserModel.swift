@@ -8,7 +8,6 @@ import WebKit
 final class Tab: Identifiable {
     let id = UUID()
     let page: WebPage
-    var labelsShown = false
     /// The password manager's state for this tab.
     let autofill = PageAutofill()
     /// Scrolled down to read: the input shrinks out of the way.
@@ -151,15 +150,4 @@ final class BrowserModel {
 
     func nextTab() { select((activeIndex + 1) % tabs.count) }
     func previousTab() { select((activeIndex - 1 + tabs.count) % tabs.count) }
-
-    /// Finds a tab by spoken name: matches its host or title.
-    func tabIndex(matching name: String) -> Int? {
-        let query = URLResolver.cleanSpoken(name).replacingOccurrences(of: " ", with: "")
-        guard !query.isEmpty else { return nil }
-        return tabs.firstIndex { tab in
-            let host = tab.host.lowercased().replacingOccurrences(of: " ", with: "")
-            let title = tab.displayTitle.lowercased().replacingOccurrences(of: " ", with: "")
-            return host.contains(query) || title.contains(query)
-        }
-    }
 }
