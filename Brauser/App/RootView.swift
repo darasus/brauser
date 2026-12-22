@@ -10,8 +10,11 @@ struct RootView: View {
     static let cornerRadius: CGFloat = 12
     /// Room kept free under the end of a page, so a site's footer clears the input.
     static let bottomSpace: CGFloat = 84
+    /// What the bar needs with its longest list open.
+    static let barRoom: CGFloat = 450
 
     @State private var windowWidth: CGFloat = 1200
+    @State private var windowHeight: CGFloat = 800
     @State private var pageSize = CGSize.zero
     /// The hidden list of tabs, out for a moment because the pointer went to the window's edge.
     @State private var isPeeking = false
@@ -84,7 +87,8 @@ struct RootView: View {
 
             // Centred over the page, not the window.
             AddressBar(model: model)
-                .padding(.bottom, 28 + Self.inset + tab.dock.bottom)
+                // Above the docked inspector, but never so high that its list leaves the window.
+                .padding(.bottom, 28 + Self.inset + min(tab.dock.bottom, max(0, windowHeight - Self.barRoom)))
                 .padding(.leading, side + tab.dock.leading)
                 .padding(.trailing, tab.dock.trailing)
                 .zIndex(3)
@@ -106,7 +110,7 @@ struct RootView: View {
             }
         }
         .frame(minWidth: Windows.minimum.width, minHeight: Windows.minimum.height)
-        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { windowWidth = $0 }
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { windowWidth = $0.width; windowHeight = $0.height }
         .onChange(of: model.browser.active.displayTitle, initial: true) { _, title in
             // For the Window menu and Mission Control; the window itself shows no title.
             Windows.shared.window(of: model)?.title = title
@@ -204,6 +208,12 @@ extension RootView {
             let value: Any?
             do { value = try await tab.run(script, in: .page) } catch { value = "error: \(error)" }
             NSLog("Brauser self-test JS: \(String(describing: value))")
+        }
+        // `-selfTestAction inspector`: runs one of the bar's actions and logs what it did to the page.
+        if let action = UserDefaults.standard.string(forKey: "selfTestAction").flatMap(BrowserAction.init) {
+            model.perform(action)
+            try? await Task.sleep(for: .seconds(3))
+            NSLog("Brauser self-test action \(action.rawValue): inspector \(Inspector.isVisible(tab)), dock \(tab.dock), page \(String(describing: tab.webView?.frame))")
         }
         try? await Task.sleep(for: .seconds(2))
         let vault = PasswordVault.shared
